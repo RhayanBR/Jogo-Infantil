@@ -14,6 +14,9 @@ Feitos até agora:
   scripts/gerar-falas-corrida.js)
 - Três Porquinhos: porquinhos/ (todas as falas e os efeitos efeito-*.mp3: bochecha, vento, blonk; índice em app/falas-porquinhos.js,
   gerado por scripts/gerar-falas-porquinhos.js)
+- Labirinto: labirinto/ (vamos-brincar, vem-por-aqui, ajuda-<bicho>, achou-<bicho> e os efeitos
+  efeito-passo/parede/saida.mp3; gerado por scripts/gerar-falas-labirinto.js, sem índice: o jogo
+  chama pelo nome do arquivo). O bicho aparece com monstrinho-pop.mp3 e comemora com public/sons/<palavra>.mp3.
 - Sons dos bichos: public/sons/<palavra>.mp3 (e toque-monstrinho, toque-nuvem)
 
 Família e Palavras: familia/ (letras e nomes) e soletrar/ (frases que dependem do bicho, letras,

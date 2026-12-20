@@ -12,6 +12,8 @@ Feito para celular e tablet (em pé e deitado), só com toque e voz.
 - 🏁 **Corrida dos animais**: cada toque acelera o bicho na corrida.
 - 🐷 **Três porquinhos**: construir as casas e fugir do lobo.
 - 🍎 **Monstrinho comilão**: derrubar maçãs e uvas para o monstrinho comer.
+- 🦖 **Dinossauro**: o dinossauro come as folhas das árvores e a chuva faz elas crescerem de novo.
+- 🌿 **Labirinto**: levar cada bicho pelo labirinto de arbustos até a saída, onde fica o celeiro.
 
 ## Como rodar
 

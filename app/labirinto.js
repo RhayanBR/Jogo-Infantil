@@ -5,8 +5,10 @@ import { sortearBicho } from "./bichos";
 
 // "Labirinto": um labirinto de arbustos visto de cima. O bicho começa na entrada (no cantinho de
 // cima) e ela arrasta o dedo (ou toca no caminho) para levar o bicho até a saída, onde fica o
-// celeiro. Achou a saída: festa, o bicho entra no celeiro e vem outro bicho num labirinto novo,
-// um pouquinho maior.
+// celeiro. Também dá para andar uma casinha por vez com as setinhas da tela (uma cruz de botões
+// grandes) ou com as setinhas do teclado.
+// Achou a saída: festa, o bicho entra no celeiro e vem outro bicho num labirinto novo, um
+// pouquinho maior.
 export default function Labirinto() {
   const raizRef = useRef(null);
 
@@ -27,6 +29,13 @@ export default function Labirinto() {
           </div>
         </div>
       </div>
+      <div className="setinhas">
+        {SETINHAS.map(([lado, tecla, nome]) => (
+          <button key={lado} type="button" className={`setinha ${lado}`} data-tecla={tecla} aria-label={nome}>
+            <span />
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -44,6 +53,22 @@ const TAMANHOS = [
 const PASSO = 220; // quanto tempo o bicho leva para andar uma casinha, em ms
 const ALCANCE = 3; // até quantas casinhas ele anda de uma vez quando o caminho tem encruzilhada
 const DICA = 12000; // se ela ficar esse tempo sem mexer o bicho, o caminho brilha
+
+// As setinhas do teclado, na direção da tela (coluna, linha)
+const SETAS = {
+  ArrowRight: [1, 0],
+  ArrowLeft: [-1, 0],
+  ArrowDown: [0, 1],
+  ArrowUp: [0, -1],
+};
+
+// As setinhas da tela (para tocar ou clicar), arrumadas numa cruz: em cima, dos lados e embaixo
+const SETINHAS = [
+  ["cima", "ArrowUp", "Para cima"],
+  ["esquerda", "ArrowLeft", "Para a esquerda"],
+  ["direita", "ArrowRight", "Para a direita"],
+  ["baixo", "ArrowDown", "Para baixo"],
+];
 
 const LADOS = [
   [1, 0],
@@ -188,12 +213,17 @@ function iniciarLabirinto(raiz) {
     const altura = raiz.clientHeight;
     deitado = largura >= altura;
     // Um lugar a mais depois da saída, para o celeiro. A casinha de voltar fica no canto de
-    // cima à esquerda, então sobra uma margem desse lado.
+    // cima à esquerda, então sobra uma margem desse lado. As setinhas da tela ficam à direita
+    // (deitado) ou embaixo (em pé), e também guardam o espaço delas.
     const [cTela, lTela] = deitado ? [colunas + 1, linhas] : [linhas, colunas + 1];
+    const tecla = Math.round(Math.max(46, Math.min(72, Math.min(largura, altura) * 0.15)));
+    raiz.style.setProperty("--tecla", `${tecla}px`);
+    raiz.classList.toggle("em-pe", !deitado);
+    const reserva = tecla * 3 + 44; // a cruz (3 botões e os vãos) e uma folga para o celeiro
     const esquerda = deitado ? 90 : 14;
     const topo = deitado ? 14 : 90;
-    const livreL = largura - esquerda - 14;
-    const livreA = altura - topo - 14;
+    const livreL = largura - esquerda - (deitado ? reserva : 14);
+    const livreA = altura - topo - (deitado ? 14 : reserva);
     celula = Math.floor(Math.min(livreL / cTela, livreA / lTela, 150));
     const x0 = esquerda + (livreL - cTela * celula) / 2;
     const y0 = topo + (livreA - lTela * celula) / 2;
@@ -385,7 +415,59 @@ function iniciarLabirinto(raiz) {
   };
   const soltar = () => {
     arrastando = false;
+    soltarSetinha();
   };
+
+  // Um passo para um lado da tela (setinha da tela ou do teclado): o bicho anda uma casinha para
+  // lá e vira para esse lado; se tiver arbusto, bate nele. Guarda no máximo 2 passos, para não
+  // sair disparado quando ela segura a setinha.
+  function darPasso([dc, dl]) {
+    if (bloqueado || fila.length >= 2) return;
+    const [dx, dy] = deitado ? [dc, dl] : [dl, dc]; // em pé, o labirinto está girado
+    const de = fila.length ? fila[fila.length - 1] : indo || atual;
+    const para = [de[0] + dx, de[1] + dy];
+    if (dentro(para) && abertos.has(juntar(de, para))) {
+      fila.push(para);
+      if (!indo) andar();
+    } else bater();
+  }
+
+  const teclar = (e) => {
+    const seta = SETAS[e.key];
+    if (!seta) return;
+    e.preventDefault(); // as setinhas não rolam a página
+    darPasso(seta);
+  };
+
+  // Setinhas da tela: tocar dá um passo; segurando, o bicho continua andando até ela soltar
+  let segurada = null; // { botao, vez }
+
+  function soltarSetinha() {
+    if (!segurada) return;
+    segurada.botao.classList.remove("apertada");
+    clearTimeout(segurada.vez);
+    timers.delete(segurada.vez);
+    segurada = null;
+  }
+
+  const apertarSetinha = (e) => {
+    e.stopPropagation(); // não conta como toque no labirinto
+    e.preventDefault();
+    soltarSetinha();
+    const botao = e.currentTarget;
+    const seta = SETAS[botao.dataset.tecla];
+    botao.classList.add("apertada");
+    const minha = { botao, vez: null };
+    segurada = minha;
+    const repetir = () => {
+      if (segurada !== minha) return;
+      darPasso(seta);
+      minha.vez = depois(repetir, PASSO);
+    };
+    repetir();
+  };
+
+  const setinhas = [...raiz.querySelectorAll(".setinha")];
 
   // ---------- Dica ----------
 
@@ -530,6 +612,8 @@ function iniciarLabirinto(raiz) {
   window.addEventListener("pointerup", soltar);
   window.addEventListener("pointercancel", soltar);
   window.addEventListener("resize", medir);
+  window.addEventListener("keydown", teclar);
+  setinhas.forEach((b) => b.addEventListener("pointerdown", apertarSetinha));
   document.body.classList.add("luvinha"); // o mouse vira a luvinha, igual nos outros jogos
 
   novoLabirinto();
@@ -548,6 +632,9 @@ function iniciarLabirinto(raiz) {
     window.removeEventListener("pointerup", soltar);
     window.removeEventListener("pointercancel", soltar);
     window.removeEventListener("resize", medir);
+    window.removeEventListener("keydown", teclar);
+    setinhas.forEach((b) => b.removeEventListener("pointerdown", apertarSetinha));
+    soltarSetinha();
     document.body.classList.remove("luvinha");
     paredes.innerHTML = "";
     pisadas.innerHTML = "";

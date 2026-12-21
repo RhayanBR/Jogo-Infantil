@@ -14,10 +14,12 @@ Feitos até agora:
   scripts/gerar-falas-corrida.js)
 - Três Porquinhos: porquinhos/ (todas as falas e os efeitos efeito-*.mp3: bochecha, vento, blonk; índice em app/falas-porquinhos.js,
   gerado por scripts/gerar-falas-porquinhos.js)
-- Labirinto: labirinto/ (vamos-brincar, vem-por-aqui, ajuda-<bicho>, achou-<bicho> e os efeitos
+- Labirinto: labirinto/ (vamos-brincar, vem-por-aqui, arrasta, ajuda-<bicho>, achou-<bicho>, as das
+  frutinhas: pega-frutinha(s), hum-maca, hum-uva, todas-frutinhas, falta-frutinha; e os efeitos
   efeito-passo/parede/saida.mp3; gerado por scripts/gerar-falas-labirinto.js, sem índice: o jogo
-  chama pelo nome do arquivo). O bicho aparece com monstrinho-pop.mp3 e comemora com public/sons/<palavra>.mp3.
-- Espião: espiao/ (comeco-/pegou-/saiu-<bicho>, cuidado, toca-porta, espera, olha-chave, pegou-chave,
+  chama pelo nome do arquivo). O bicho aparece com monstrinho-pop.mp3 e comemora com public/sons/<palavra>.mp3;
+  pegar frutinha usa monstrinho-crunch.mp3 e o celeiro abrindo usa espiao/efeito-porta.mp3.
+- Espião: espiao/ (comeco-/pegou-/saiu-<bicho>, cuidado, passa-porta, arrasta, espera, olha-chave, pegou-chave,
   trancada, policia, de-novo; guarda-achei na voz Bill; efeitos porta/trancada/apito/sirene/chave e
   musica-fundo.mp3 em loop). Gerado por scripts/gerar-falas-espiao.js, sem índice. A saída usa
   labirinto/efeito-saida.mp3.

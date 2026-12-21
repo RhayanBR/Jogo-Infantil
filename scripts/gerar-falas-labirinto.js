@@ -2,7 +2,9 @@
 // Uso: XI_KEY=<chave> node scripts/gerar-falas-labirinto.js
 // Escreve os .mp3 em public/sounds/labirinto/. Arquivos que já existem são pulados.
 // O jogo (app/labirinto.js) chama as falas pelo nome do arquivo:
-//   vamos-brincar, vem-por-aqui, ajuda-<bicho> e achou-<bicho> (bicho = palavra em minúsculas).
+//   vamos-brincar, vem-por-aqui, ajuda-<bicho> e achou-<bicho> (bicho = palavra em minúsculas),
+//   as das frutinhas (pega-frutinha(s), hum-maca, hum-uva, todas-frutinhas, falta-frutinha) e
+//   arrasta (quando ela ainda não mexeu o bicho).
 // Os efeitos (passo, parede, saída) são efeito-*.mp3, feitos com a API de efeitos sonoros.
 const fs = require("fs");
 const raiz = require("path").resolve(__dirname, "..");
@@ -16,6 +18,13 @@ const maiuscula = (t) => t[0].toUpperCase() + t.slice(1);
 const falas = [
   ["vamos-brincar", "Vamos brincar de labirinto!"],
   ["vem-por-aqui", "Vem por aqui!"],
+  ["arrasta", "Põe o dedo na tela e arrasta!"],
+  ["pega-frutinha", "Pega a frutinha no caminho!"],
+  ["pega-frutinhas", "Pega as frutinhas no caminho!"],
+  ["hum-maca", "Hum, maçã!"],
+  ["hum-uva", "Hum, uva!"],
+  ["todas-frutinhas", "Pegou todas as frutinhas! Agora vai para o celeiro!"],
+  ["falta-frutinha", "Ainda falta frutinha! Procura!"],
   ...bichos.map(([p, nome]) => [`ajuda-${p}`, `Ajuda ${nome} a achar a saída!`]),
   ...bichos.map(([p, nome]) => [`achou-${p}`, `Aee! ${maiuscula(nome)} achou a saída!`]),
 ];

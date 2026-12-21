@@ -141,10 +141,10 @@ body.luvinha .monstrinho .planta,
 body.luvinha .monstrinho .planta *,
 body.luvinha .monstrinho .monstro,
 body.luvinha .monstrinho .monstro *,
-body.luvinha .labirinto .tabuleiro,
-body.luvinha .labirinto .tabuleiro *,
-body.luvinha .espiao .predio,
-body.luvinha .espiao .predio * {
+body.luvinha .labirinto,
+body.luvinha .labirinto *,
+body.luvinha .espiao,
+body.luvinha .espiao * {
   cursor: var(--mao-aberta) !important;
 }
 
@@ -181,10 +181,10 @@ body.luvinha .monstrinho .planta:active,
 body.luvinha .monstrinho .planta *:active,
 body.luvinha .monstrinho .monstro:active,
 body.luvinha .monstrinho .monstro *:active,
-body.luvinha .labirinto .tabuleiro:active,
-body.luvinha .labirinto .tabuleiro *:active,
-body.luvinha .espiao .predio:active,
-body.luvinha .espiao .predio *:active {
+body.luvinha .labirinto:active,
+body.luvinha .labirinto *:active,
+body.luvinha .espiao:active,
+body.luvinha .espiao *:active {
   cursor: var(--mao-fechada) !important;
 }
 
@@ -3142,6 +3142,111 @@ body.luvinha .monstrinho .trocar-monstro {
   cursor: var(--mao-aberta) !important;
 }
 
+/* ---------- Controle de arrastar (Labirinto e Espião) ---------- */
+/* A rodinha que aparece onde ela encosta o dedo. --raio vem do jogo (pelo tamanho da tela);
+   a bolinha do meio vai para o lado que ela puxa. */
+.controle {
+  --raio: 56px;
+  position: absolute;
+  z-index: 40;
+  width: calc(var(--raio) * 2);
+  height: calc(var(--raio) * 2);
+  margin: calc(var(--raio) * -1) 0 0 calc(var(--raio) * -1);
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 255, 255, 0.9);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.12) 0 58%, rgba(255, 255, 255, 0.38) 60%);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity 0.12s,
+    scale 0.12s;
+}
+
+.controle.visivel {
+  opacity: 1;
+  scale: 1;
+}
+
+.controle .pino {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--raio) * 0.9);
+  height: calc(var(--raio) * 0.9);
+  margin: calc(var(--raio) * -0.45) 0 0 calc(var(--raio) * -0.45);
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: radial-gradient(circle at 35% 30%, #fff59d, #ffca28 45%, #ff8f00);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* A mãozinha fazendo o desenho do infinito: "é só arrastar o dedo". Some quando ela encosta.
+   O caminho da mão (offset-path) é o mesmo desenho do SVG, por isso a caixa tem o tamanho exato
+   do desenho (172 x 92) e cresce com scale no tablet. */
+.mao-infinito {
+  position: absolute;
+  z-index: 40;
+  left: 50%;
+  top: 60%;
+  width: 172px;
+  height: 92px;
+  margin: -46px 0 0 -86px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.mao-infinito.visivel {
+  opacity: 1;
+}
+
+.mao-infinito svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.mao-infinito path {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.95);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-dasharray: 1 15;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
+}
+
+.mao-infinito .dedo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 2.8rem;
+  line-height: 1;
+  offset-path: path("M86,46 C114,10 162,10 162,46 C162,82 114,82 86,46 C58,10 10,10 10,46 C10,82 58,82 86,46 Z");
+  offset-rotate: 0deg;
+  offset-anchor: 42% 6%;
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.35));
+  animation: mao-infinito 2.6s linear infinite;
+}
+
+@keyframes mao-infinito {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@media (min-width: 700px) and (min-height: 600px) {
+  .mao-infinito {
+    scale: 1.4;
+  }
+}
+
 /* ---------- Labirinto ---------- */
 /* Tudo é medido em casinhas: --celula é o lado de uma casinha (o jogo calcula pelo tamanho da tela) */
 .labirinto {
@@ -3177,7 +3282,8 @@ body.luvinha .monstrinho .trocar-monstro {
 
 .labirinto .paredes,
 .labirinto .pisadas,
-.labirinto .dicas {
+.labirinto .dicas,
+.labirinto .frutas {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -3253,6 +3359,27 @@ body.luvinha .monstrinho .trocar-monstro {
   pointer-events: none;
   transform-origin: 50% 80%;
   filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.25));
+}
+
+/* Chegou na saída sem todas as frutinhas: o celeiro fechado chacoalha */
+.labirinto .casinha.treme {
+  animation: tremer-casinha 0.45s ease-in-out;
+}
+
+@keyframes tremer-casinha {
+  25% {
+    transform: translateX(-6%) rotate(-4deg);
+  }
+  50% {
+    transform: translateX(6%) rotate(4deg);
+  }
+  75% {
+    transform: translateX(-3%);
+  }
+}
+
+/* Pegou todas as frutinhas: o celeiro abre e balança de leve para chamar */
+.labirinto .casinha.abriu {
   animation: chamar-casinha 1.2s ease-in-out infinite alternate;
 }
 
@@ -3268,6 +3395,55 @@ body.luvinha .monstrinho .trocar-monstro {
 /* Achou a saída: o celeiro pula de alegria */
 .labirinto .casinha.feliz {
   animation: pulinho 0.3s ease-in-out infinite alternate;
+}
+
+/* As frutinhas pelo caminho: balançam de leve; as que faltam brilham quando ela chega na saída */
+.labirinto .fruta-lab {
+  position: absolute;
+  z-index: 4;
+  width: var(--celula);
+  height: var(--celula);
+  padding: calc(var(--celula) * 0.2);
+  box-sizing: border-box;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.3));
+  animation: balancar-fruta 1.2s ease-in-out infinite alternate;
+  transition:
+    opacity 0.45s,
+    scale 0.45s,
+    translate 0.45s;
+}
+
+@keyframes balancar-fruta {
+  from {
+    rotate: -8deg;
+  }
+  to {
+    rotate: 8deg;
+  }
+}
+
+.labirinto .fruta-lab.chamando {
+  filter: drop-shadow(0 0 calc(var(--celula) * 0.08) #fff) drop-shadow(0 0 calc(var(--celula) * 0.18) #ffc400);
+  animation: chamar-fruta 0.45s ease-in-out infinite alternate;
+}
+
+@keyframes chamar-fruta {
+  from {
+    scale: 1;
+  }
+  to {
+    scale: 1.25;
+  }
+}
+
+/* Pegou: a frutinha pula e some */
+.labirinto .fruta-lab.pegou {
+  opacity: 0;
+  scale: 1.8;
+  translate: 0 -40%;
+  animation: none;
 }
 
 /* O bicho anda de casinha em casinha (o jogo muda o translate; a transição faz o caminho) */
@@ -3365,87 +3541,6 @@ body.luvinha .monstrinho .trocar-monstro {
 .labirinto .bicho-lab.entrando img {
   scale: 0.2;
   opacity: 0;
-}
-
-/* As setinhas da tela: uma cruz de botões grandes, à direita (deitado) ou embaixo (em pé).
-   --tecla é o tamanho de cada botão (o jogo calcula pela tela) */
-.labirinto .setinhas {
-  position: absolute;
-  z-index: 10;
-  right: 14px;
-  top: 50%;
-  translate: 0 -50%;
-  display: grid;
-  grid-template-columns: repeat(3, var(--tecla, 56px));
-  grid-template-rows: repeat(3, var(--tecla, 56px));
-  gap: 4px;
-}
-
-.labirinto.em-pe .setinhas {
-  right: auto;
-  left: 50%;
-  top: auto;
-  bottom: 14px;
-  translate: -50% 0;
-}
-
-/* O miolo da cruz: só uma bolinha de enfeite */
-.labirinto .setinhas::before {
-  content: "";
-  grid-area: 2 / 2;
-  margin: 18%;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.5);
-  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.08);
-}
-
-.labirinto .setinha {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  padding: 0;
-  border: none;
-  border-radius: 28%;
-  background: linear-gradient(#ffd54f, #ffa000);
-  box-shadow:
-    0 5px 0 #c77c02,
-    0 7px 10px rgba(0, 0, 0, 0.25);
-  cursor: pointer;
-  touch-action: none;
-  -webkit-tap-highlight-color: transparent;
-  -webkit-touch-callout: none;
-  transition:
-    translate 0.08s,
-    box-shadow 0.08s;
-}
-
-.labirinto .setinha.cima { grid-area: 1 / 2; }
-.labirinto .setinha.esquerda { grid-area: 2 / 1; }
-.labirinto .setinha.direita { grid-area: 2 / 3; }
-.labirinto .setinha.baixo { grid-area: 3 / 2; }
-
-/* A setinha branca dentro do botão (desenhada apontando para cima e girada para cada lado) */
-.labirinto .setinha span {
-  width: 52%;
-  height: 52%;
-  background: #fff;
-  clip-path: polygon(50% 6%, 96% 88%, 4% 88%);
-  pointer-events: none;
-}
-
-.labirinto .setinha.direita span { rotate: 90deg; }
-.labirinto .setinha.baixo span { rotate: 180deg; }
-.labirinto .setinha.esquerda span { rotate: -90deg; }
-
-/* Apertada: o botão afunda */
-.labirinto .setinha.apertada,
-.labirinto .setinha:active {
-  translate: 0 4px;
-  background: linear-gradient(#ffca28, #ff8f00);
-  box-shadow:
-    0 1px 0 #c77c02,
-    0 2px 4px rgba(0, 0, 0, 0.25);
 }
 
 /* ---------- Espião ---------- */

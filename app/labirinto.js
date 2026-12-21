@@ -2,11 +2,12 @@ import { useEffect, useRef } from "react";
 import { criarVoz } from "./voz";
 import { criarFalas } from "./falas";
 import { sortearBicho } from "./bichos";
+import { criarControle } from "./controle";
 
 // "Labirinto": um labirinto de arbustos visto de cima. O bicho começa na entrada (no cantinho de
-// cima) e ela arrasta o dedo (ou toca no caminho) para levar o bicho até a saída, onde fica o
-// celeiro. Também dá para andar uma casinha por vez com as setinhas da tela (uma cruz de botões
-// grandes) ou com as setinhas do teclado.
+// cima) e ela leva o bicho com o controle de arrastar (onde ela encosta o dedo aparece uma
+// rodinha, e o bicho anda para o lado que ela puxa) ou com as setinhas do teclado. Pelo caminho
+// tem frutinhas para pegar: o celeiro, depois da saída, só abre quando ela pegou todas.
 // Achou a saída: festa, o bicho entra no celeiro e vem outro bicho num labirinto novo, um
 // pouquinho maior.
 export default function Labirinto() {
@@ -20,7 +21,8 @@ export default function Labirinto() {
         <div className="pisadas" />
         <div className="paredes" />
         <div className="dicas" />
-        <img className="casinha" src="/cenario/celeiro-aberto.png" alt="" draggable="false" />
+        <div className="frutas" />
+        <img className="casinha" src={CELEIRO_FECHADO} alt="" draggable="false" />
         <div className="bicho-lab">
           <div className="vira">
             <div className="passo">
@@ -28,13 +30,6 @@ export default function Labirinto() {
             </div>
           </div>
         </div>
-      </div>
-      <div className="setinhas">
-        {SETINHAS.map(([lado, tecla, nome]) => (
-          <button key={lado} type="button" className={`setinha ${lado}`} data-tecla={tecla} aria-label={nome}>
-            <span />
-          </button>
-        ))}
       </div>
     </div>
   );
@@ -51,24 +46,14 @@ const TAMANHOS = [
   [7, 5],
 ];
 const PASSO = 220; // quanto tempo o bicho leva para andar uma casinha, em ms
-const ALCANCE = 3; // até quantas casinhas ele anda de uma vez quando o caminho tem encruzilhada
 const DICA = 12000; // se ela ficar esse tempo sem mexer o bicho, o caminho brilha
-
-// As setinhas do teclado, na direção da tela (coluna, linha)
-const SETAS = {
-  ArrowRight: [1, 0],
-  ArrowLeft: [-1, 0],
-  ArrowDown: [0, 1],
-  ArrowUp: [0, -1],
+const FRUTAS = [1, 1, 2, 2, 3, 3]; // quantas frutinhas tem em cada labirinto (um para cada tamanho)
+const CELEIRO_FECHADO = "/cenario/celeiro.png";
+const CELEIRO_ABERTO = "/cenario/celeiro-aberto.png";
+const FRUTINHAS = {
+  maca: { imagem: "/monstrinho/maca.png", texto: "Hum, maçã!" },
+  uva: { imagem: "/monstrinho/uva.png", texto: "Hum, uva!" },
 };
-
-// As setinhas da tela (para tocar ou clicar), arrumadas numa cruz: em cima, dos lados e embaixo
-const SETINHAS = [
-  ["cima", "ArrowUp", "Para cima"],
-  ["esquerda", "ArrowLeft", "Para a esquerda"],
-  ["direita", "ArrowRight", "Para a direita"],
-  ["baixo", "ArrowDown", "Para baixo"],
-];
 
 const LADOS = [
   [1, 0],
@@ -77,6 +62,13 @@ const LADOS = [
   [0, -1],
 ];
 const chaveDe = ([x, y]) => `${x},${y}`;
+const embaralhar = (lista) => {
+  for (let i = lista.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [lista[i], lista[j]] = [lista[j], lista[i]];
+  }
+  return lista;
+};
 const igual = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 const juntar = (a, b) => {
   const [p, q] = chaveDe(a) < chaveDe(b) ? [a, b] : [b, a];
@@ -128,6 +120,7 @@ function iniciarLabirinto(raiz) {
   const pisadas = raiz.querySelector(".pisadas");
   const dicas = raiz.querySelector(".dicas");
   const casinha = raiz.querySelector(".casinha");
+  const cestinha = raiz.querySelector(".frutas");
   const bicho = raiz.querySelector(".bicho-lab");
   const figura = bicho.querySelector("img");
 
@@ -142,10 +135,22 @@ function iniciarLabirinto(raiz) {
   let fila = []; // as próximas casinhas do caminho
   const pisou = new Set(); // casinhas por onde ele já passou (ficam com pegadinhas)
   let bloqueado = true; // enquanto fala no começo e na festa, o dedo não mexe o bicho
-  let arrastando = false;
   let primeiraVez = true;
   let tempoDaDica = null;
   let ultimaBatida = 0;
+  let frutas = []; // { c: casinha, tipo: "maca" | "uva", el, pegou }
+  let mexeu = false; // o bicho já andou neste labirinto?
+  let jaTocou = false; // ela já encostou na tela alguma vez (aí a mãozinha do infinito some)
+  let empurrou = null; // o lado em que ela está empurrando o bicho contra o arbusto (bate uma vez só)
+  let ultimaFalta = 0;
+
+  // O controle de arrastar (e as setinhas do teclado)
+  const controle = criarControle(raiz, {
+    aoTocar: () => {
+      jaTocou = true;
+    },
+    aoApertarSeta: (lado) => darPasso(lado),
+  });
 
   // Medidas da tela: o labirinto é guardado sempre "deitado"; com o celular em pé, ele é
   // desenhado girado (as colunas viram linhas), e a entrada fica em cima e a saída embaixo.
@@ -155,12 +160,6 @@ function iniciarLabirinto(raiz) {
   function naTela([x, y]) {
     const [c, l] = deitado ? [x, y] : [y, x];
     return [c * celula, l * celula];
-  }
-
-  function daTela(px, py) {
-    const c = Math.floor(px / celula);
-    const l = Math.floor(py / celula);
-    return deitado ? [c, l] : [l, c];
   }
 
   const dentro = ([x, y]) => x >= 0 && y >= 0 && x < colunas && y < linhas;
@@ -213,17 +212,12 @@ function iniciarLabirinto(raiz) {
     const altura = raiz.clientHeight;
     deitado = largura >= altura;
     // Um lugar a mais depois da saída, para o celeiro. A casinha de voltar fica no canto de
-    // cima à esquerda, então sobra uma margem desse lado. As setinhas da tela ficam à direita
-    // (deitado) ou embaixo (em pé), e também guardam o espaço delas.
+    // cima à esquerda, então sobra uma margem desse lado.
     const [cTela, lTela] = deitado ? [colunas + 1, linhas] : [linhas, colunas + 1];
-    const tecla = Math.round(Math.max(46, Math.min(72, Math.min(largura, altura) * 0.15)));
-    raiz.style.setProperty("--tecla", `${tecla}px`);
-    raiz.classList.toggle("em-pe", !deitado);
-    const reserva = tecla * 3 + 44; // a cruz (3 botões e os vãos) e uma folga para o celeiro
     const esquerda = deitado ? 90 : 14;
     const topo = deitado ? 14 : 90;
-    const livreL = largura - esquerda - (deitado ? reserva : 14);
-    const livreA = altura - topo - (deitado ? 14 : reserva);
+    const livreL = largura - esquerda - 14;
+    const livreA = altura - topo - 14;
     celula = Math.floor(Math.min(livreL / cTela, livreA / lTela, 150));
     const x0 = esquerda + (livreL - cTela * celula) / 2;
     const y0 = topo + (livreA - lTela * celula) / 2;
@@ -239,6 +233,7 @@ function iniciarLabirinto(raiz) {
     casinha.style.top = `${cy}px`;
     pisadas.innerHTML = "";
     pisou.forEach((k) => pintarPisada(k.split(",").map(Number)));
+    frutas.forEach((f) => colocarFruta(f));
     limparDica();
 
     bicho.classList.add("sem-transicao");
@@ -343,34 +338,24 @@ function iniciarLabirinto(raiz) {
 
   // ---------- Andar ----------
 
-  // O dedo está em cima da casinha "alvo": o bicho vai até lá pelo caminho, se for perto
-  // (até ALCANCE casinhas) ou se for um corredor reto sem encruzilhada (aí ela não está
-  // pulando nenhuma escolha). Se o alvo for do outro lado de um arbusto, o bicho bate nele.
-  function irPara(alvo) {
-    const origem = indo || atual;
-    if (igual(alvo, origem)) {
-      fila = [];
-      return;
-    }
-    const rota = caminho(origem, alvo);
-    if (!rota) return;
-    const semEncruzilhada = rota.slice(1, -1).every((c) => vizinhos(c).length <= 2);
-    if (rota.length - 1 <= ALCANCE || semEncruzilhada) {
-      fila = rota.slice(1);
-      if (!indo) andar();
-    } else if (Math.abs(alvo[0] - origem[0]) + Math.abs(alvo[1] - origem[1]) === 1) {
-      bater();
-    }
+  // A casinha vizinha para um lado da tela, se não tiver arbusto no meio (em pé, o labirinto está
+  // girado, então o lado da tela vira o outro eixo do labirinto)
+  function vizinhoNaTela(de, [dc, dl]) {
+    const [dx, dy] = deitado ? [dc, dl] : [dl, dc];
+    const para = [de[0] + dx, de[1] + dy];
+    return dentro(para) && abertos.has(juntar(de, para)) ? para : null;
   }
 
   function andar() {
     if (!fila.length) {
       indo = null;
-      bicho.classList.remove("andando");
+      // Ela continua puxando o controle: segue direto para a próxima casinha, sem parar
+      if (!seguirControle()) bicho.classList.remove("andando");
       return;
     }
     const prox = fila.shift();
     indo = prox;
+    mexeu = true;
     virar(atual, prox);
     bicho.classList.add("andando");
     colocar(prox);
@@ -380,9 +365,64 @@ function iniciarLabirinto(raiz) {
       atual = prox;
       indo = null;
       pisar(atual);
-      if (igual(atual, saida)) chegou();
-      else andar();
+      pegarFruta(atual);
+      if (igual(atual, saida) && !faltam()) chegou();
+      else {
+        if (igual(atual, saida)) faltaFruta();
+        andar();
+      }
     }, PASSO);
+  }
+
+  // O bicho está parado e ela está puxando o controle (ou segurando uma setinha): ele anda uma
+  // casinha para o lado mais puxado. Se ela puxar meio na diagonal, vale também o outro lado
+  // (assim ela faz a curva do corredor sem precisar acertar o lado certinho).
+  // Se não dá para nenhum dos dois, o bicho bate no arbusto, uma vez só por empurrão.
+  function seguirControle() {
+    if (bloqueado || indo || fila.length) return false;
+    const d = controle.ler();
+    if (!d) {
+      empurrou = null;
+      return false;
+    }
+    const ax = Math.abs(d.x);
+    const ay = Math.abs(d.y);
+    const deLado = [Math.sign(d.x), 0];
+    const emPe = [0, Math.sign(d.y)];
+    const [forte, fraco] = ax >= ay ? [deLado, emPe] : [emPe, deLado];
+    const lados = Math.min(ax, ay) > 0.38 ? [forte, fraco] : [forte];
+    for (const lado of lados) {
+      const para = vizinhoNaTela(atual, lado);
+      if (para) {
+        empurrou = null;
+        fila.push(para);
+        andar();
+        return true;
+      }
+    }
+    const k = chaveDe(forte);
+    if (empurrou !== k) {
+      empurrou = k;
+      bater();
+    }
+    return false;
+  }
+
+  // Olha o controle a cada pouquinho (o bicho pode estar parado esperando ela puxar)
+  function vigiar() {
+    seguirControle();
+    depois(vigiar, 40);
+  }
+
+  // Setinha do teclado apertada: um passo na hora (segurando, o controle continua o caminho)
+  function darPasso(lado) {
+    if (bloqueado || fila.length >= 1) return;
+    const de = indo || atual;
+    const para = vizinhoNaTela(de, lado);
+    if (para) {
+      fila.push(para);
+      if (!indo) andar();
+    } else if (!indo) bater();
   }
 
   // Tentou passar pelo arbusto: o bicho balança e faz "tum" (no máximo uma vez a cada pouco)
@@ -397,77 +437,83 @@ function iniciarLabirinto(raiz) {
     tocarEfeito("labirinto/efeito-parede", 0.5);
   }
 
-  function mexer(evento) {
-    if (bloqueado) return;
-    const r = tabuleiro.getBoundingClientRect();
-    const px = evento.clientX - r.left;
-    const py = evento.clientY - r.top;
-    if (px < 0 || py < 0 || px >= r.width || py >= r.height) return;
-    irPara(daTela(px, py));
+  // ---------- Frutinhas ----------
+
+  // A primeira frutinha fica no caminho da saída (ela acha sem querer e entende o jogo); as
+  // outras ficam nos becos sem saída, para ela ter que ir buscar.
+  function espalharFrutas(quantas) {
+    const rota = caminho([0, 0], saida);
+    const noCaminho = new Set(rota.map(chaveDe));
+    const livres = [];
+    for (let x = 0; x < colunas; x++) {
+      for (let y = 0; y < linhas; y++) {
+        if (!igual([x, y], [0, 0]) && !igual([x, y], saida)) livres.push([x, y]);
+      }
+    }
+    const becos = embaralhar(livres.filter((c) => !noCaminho.has(chaveDe(c)) && vizinhos(c).length === 1));
+    const meio = rota.slice(2, -1);
+    const escolhidas = meio.length ? [meio[Math.floor(Math.random() * meio.length)]] : [];
+    for (const c of [...becos, ...embaralhar([...livres])]) {
+      if (escolhidas.length >= quantas) break;
+      if (!escolhidas.some((e) => igual(e, c))) escolhidas.push(c);
+    }
+
+    cestinha.innerHTML = "";
+    frutas = escolhidas.map((c) => {
+      const tipoFruta = Math.random() < 0.5 ? "maca" : "uva";
+      const el = document.createElement("img");
+      el.className = "fruta-lab";
+      el.src = FRUTINHAS[tipoFruta].imagem;
+      el.alt = "";
+      el.draggable = false;
+      el.style.animationDelay = `${Math.random() * -1.2}s`;
+      cestinha.appendChild(el);
+      return { c, tipo: tipoFruta, el, pegou: false };
+    });
+    frutas.forEach(colocarFruta);
   }
 
-  const apertar = (e) => {
-    arrastando = true;
-    mexer(e);
-  };
-  const arrastar = (e) => {
-    if (arrastando) mexer(e);
-  };
-  const soltar = () => {
-    arrastando = false;
-    soltarSetinha();
-  };
-
-  // Um passo para um lado da tela (setinha da tela ou do teclado): o bicho anda uma casinha para
-  // lá e vira para esse lado; se tiver arbusto, bate nele. Guarda no máximo 2 passos, para não
-  // sair disparado quando ela segura a setinha.
-  function darPasso([dc, dl]) {
-    if (bloqueado || fila.length >= 2) return;
-    const [dx, dy] = deitado ? [dc, dl] : [dl, dc]; // em pé, o labirinto está girado
-    const de = fila.length ? fila[fila.length - 1] : indo || atual;
-    const para = [de[0] + dx, de[1] + dy];
-    if (dentro(para) && abertos.has(juntar(de, para))) {
-      fila.push(para);
-      if (!indo) andar();
-    } else bater();
+  function colocarFruta(f) {
+    const [px, py] = naTela(f.c);
+    f.el.style.left = `${px}px`;
+    f.el.style.top = `${py}px`;
   }
 
-  const teclar = (e) => {
-    const seta = SETAS[e.key];
-    if (!seta) return;
-    e.preventDefault(); // as setinhas não rolam a página
-    darPasso(seta);
-  };
+  const faltam = () => frutas.filter((f) => !f.pegou).length;
 
-  // Setinhas da tela: tocar dá um passo; segurando, o bicho continua andando até ela soltar
-  let segurada = null; // { botao, vez }
-
-  function soltarSetinha() {
-    if (!segurada) return;
-    segurada.botao.classList.remove("apertada");
-    clearTimeout(segurada.vez);
-    timers.delete(segurada.vez);
-    segurada = null;
+  function pegarFruta(c) {
+    const f = frutas.find((x) => !x.pegou && igual(x.c, c));
+    if (!f) return;
+    f.pegou = true;
+    f.el.classList.remove("chamando");
+    f.el.classList.add("pegou");
+    tocarEfeito("monstrinho-crunch", 0.6);
+    if (faltam()) {
+      falas.falar([`hum-${f.tipo}`], FRUTINHAS[f.tipo].texto);
+      return;
+    }
+    // Pegou a última: o celeiro abre!
+    casinha.src = CELEIRO_ABERTO;
+    casinha.classList.remove("treme");
+    casinha.classList.add("abriu");
+    tocarEfeito("espiao/efeito-porta", 0.6);
+    falas.falar(
+      [`hum-${f.tipo}`, "todas-frutinhas"],
+      `${FRUTINHAS[f.tipo].texto} Pegou todas as frutinhas! Agora vai para o celeiro!`
+    );
   }
 
-  const apertarSetinha = (e) => {
-    e.stopPropagation(); // não conta como toque no labirinto
-    e.preventDefault();
-    soltarSetinha();
-    const botao = e.currentTarget;
-    const seta = SETAS[botao.dataset.tecla];
-    botao.classList.add("apertada");
-    const minha = { botao, vez: null };
-    segurada = minha;
-    const repetir = () => {
-      if (segurada !== minha) return;
-      darPasso(seta);
-      minha.vez = depois(repetir, PASSO);
-    };
-    repetir();
-  };
-
-  const setinhas = [...raiz.querySelectorAll(".setinha")];
+  // Chegou na saída sem todas as frutinhas: o celeiro continua fechado e as que faltam brilham
+  function faltaFruta() {
+    casinha.classList.remove("treme");
+    void casinha.offsetWidth;
+    casinha.classList.add("treme");
+    frutas.filter((f) => !f.pegou).forEach((f) => f.el.classList.add("chamando"));
+    const agora = Date.now();
+    if (agora - ultimaFalta < 4000) return;
+    ultimaFalta = agora;
+    falas.falar(["falta-frutinha"], "Ainda falta frutinha! Procura!");
+  }
 
   // ---------- Dica ----------
 
@@ -484,7 +530,15 @@ function iniciarLabirinto(raiz) {
     tempoDaDica = null;
     if (bloqueado) return;
     limparDica();
-    const rota = caminho(indo || atual, saida);
+    if (!mexeu) {
+      controle.mostrarMao();
+      falas.falar(["arrasta"], "Põe o dedo na tela e arrasta!");
+      esperarDica();
+      return;
+    }
+    const de = indo || atual;
+    const rotas = frutas.filter((f) => !f.pegou).map((f) => caminho(de, f.c));
+    const rota = rotas.length ? rotas.sort((a, b) => a.length - b.length)[0] : caminho(de, saida);
     rota.slice(1, 4).forEach((c, i) => {
       const [px, py] = naTela(c);
       const el = document.createElement("span");
@@ -519,11 +573,17 @@ function iniciarLabirinto(raiz) {
     atual = [0, 0];
     indo = null;
     fila = [];
+    mexeu = false;
+    empurrou = null;
     pisou.clear();
     bicho.classList.remove("andando", "feliz", "entrando", "direita");
-    casinha.classList.remove("feliz");
+    casinha.classList.remove("feliz", "abriu", "treme");
+    casinha.src = CELEIRO_FECHADO;
+    frutas = [];
     medir();
+    espalharFrutas(FRUTAS[Math.min(nivel - 1, FRUTAS.length - 1)]);
     pisar(atual);
+    if (!jaTocou) controle.mostrarMao();
 
     bicho.classList.add("aparecendo");
     depois(() => bicho.classList.remove("aparecendo"), 600);
@@ -531,8 +591,10 @@ function iniciarLabirinto(raiz) {
 
     bloqueado = true;
     const id = idDe(tipo);
-    const pedido = `Ajuda ${tipo.nome} a achar a saída!`;
-    const gravacoes = primeiraVez ? ["vamos-brincar", `ajuda-${id}`] : [`ajuda-${id}`];
+    const umaSo = frutas.length === 1;
+    const pedido = `Ajuda ${tipo.nome} a achar a saída! ${umaSo ? "Pega a frutinha no caminho!" : "Pega as frutinhas no caminho!"}`;
+    const gravacoes = [`ajuda-${id}`, umaSo ? "pega-frutinha" : "pega-frutinhas"];
+    if (primeiraVez) gravacoes.unshift("vamos-brincar");
     const texto = primeiraVez ? `Vamos brincar de labirinto! ${pedido}` : pedido;
     primeiraVez = false;
     depois(
@@ -548,7 +610,6 @@ function iniciarLabirinto(raiz) {
   // Chegou na saída: festa! O bicho faz o som dele, a voz comemora e ele entra no celeiro
   function chegou() {
     bloqueado = true;
-    arrastando = false;
     fila = [];
     limparDica();
     if (tempoDaDica) clearTimeout(tempoDaDica);
@@ -560,19 +621,24 @@ function iniciarLabirinto(raiz) {
     const r = casinha.getBoundingClientRect();
     explosao(r.left + r.width / 2, r.top + r.height / 2);
 
+    // Se a voz ainda está falando da última frutinha (ela estava pertinho da saída), espera
+    // terminar: senão a comemoração corta a fala no meio
     const id = idDe(tipo);
-    depois(
-      () =>
-        falas.somEFala(tipo, [`achou-${id}`], `Aee! ${comMaiuscula(tipo.nome)} achou a saída!`, () => {
-          bicho.classList.remove("feliz");
-          const celeiro = [colunas, linhas - 1];
-          virar(atual, celeiro);
-          colocar(celeiro);
-          depois(() => bicho.classList.add("entrando"), PASSO);
-          depois(trocar, PASSO + 900);
-        }),
-      600
-    );
+    const comemorar = () => {
+      if (voz.falando) {
+        depois(comemorar, 150);
+        return;
+      }
+      falas.somEFala(tipo, [`achou-${id}`], `Aee! ${comMaiuscula(tipo.nome)} achou a saída!`, () => {
+        bicho.classList.remove("feliz");
+        const celeiro = [colunas, linhas - 1];
+        virar(atual, celeiro);
+        colocar(celeiro);
+        depois(() => bicho.classList.add("entrando"), PASSO);
+        depois(trocar, PASSO + 900);
+      });
+    };
+    depois(comemorar, 600);
   }
 
   function trocar() {
@@ -607,16 +673,11 @@ function iniciarLabirinto(raiz) {
     }
   }
 
-  raiz.addEventListener("pointerdown", apertar);
-  raiz.addEventListener("pointermove", arrastar);
-  window.addEventListener("pointerup", soltar);
-  window.addEventListener("pointercancel", soltar);
   window.addEventListener("resize", medir);
-  window.addEventListener("keydown", teclar);
-  setinhas.forEach((b) => b.addEventListener("pointerdown", apertarSetinha));
   document.body.classList.add("luvinha"); // o mouse vira a luvinha, igual nos outros jogos
 
   novoLabirinto();
+  vigiar();
 
   // Limpeza: para voz, sons e timers e devolve o DOM ao estado inicial
   return () => {
@@ -627,18 +688,15 @@ function iniciarLabirinto(raiz) {
     timers.clear();
     festa.forEach((el) => el.remove());
     festa.clear();
-    raiz.removeEventListener("pointerdown", apertar);
-    raiz.removeEventListener("pointermove", arrastar);
-    window.removeEventListener("pointerup", soltar);
-    window.removeEventListener("pointercancel", soltar);
+    controle.limpar();
     window.removeEventListener("resize", medir);
-    window.removeEventListener("keydown", teclar);
-    setinhas.forEach((b) => b.removeEventListener("pointerdown", apertarSetinha));
-    soltarSetinha();
     document.body.classList.remove("luvinha");
     paredes.innerHTML = "";
     pisadas.innerHTML = "";
     dicas.innerHTML = "";
+    cestinha.innerHTML = "";
+    casinha.src = CELEIRO_FECHADO;
+    casinha.classList.remove("abriu", "treme");
     bicho.className = "bicho-lab";
     bicho.style.transform = "";
     casinha.classList.remove("feliz");

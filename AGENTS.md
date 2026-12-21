@@ -18,6 +18,7 @@ Este é um **app de brincadeiras educativas para uma criança pequena** (a Julia
 
 - Cada jogo fica num arquivo em `app/`; o menu inicial fica em `app/inicio.js`.
 - Jogos de soletrar (Família, Palavras) compartilham o motor `app/brincadeira.js` (`iniciarBrincadeira(lista, opcoes)`): um jogo novo desse tipo deve reutilizá-lo, não copiar.
+- Jogos em que ela leva o bicho pela tela (Labirinto, Espião) usam o controle de arrastar de `app/controle.js` (`criarControle(raiz, opcoes)`: a rodinha aparece onde o dedo encosta, a mãozinha do infinito ensina, e as setinhas do teclado também valem). Um jogo novo desse tipo deve reutilizá-lo.
 - Voz: usar sempre `app/voz.js` (`vozBrasileira`, `criarVoz(depois)`), não chamar `speechSynthesis` direto.
 - Bichos: lista única em `app/bichos.js` (`BICHOS`, `sortearBicho`).
 - Sons: `app/sons.js` toca `public/sons/<palavra>.mp3` se existir; senão segue em silêncio. Ver `public/sons/LEIA-ME.txt`.

@@ -2,12 +2,14 @@ import { useEffect, useRef } from "react";
 import { criarVoz } from "./voz";
 import { criarFalas } from "./falas";
 import { sortearBicho } from "./bichos";
+import { criarControle } from "./controle";
 
-// "Espião": tudo visto de cima. O bicho começa numa salinha. Ela toca na porta para abrir e leva
-// o bicho (arrastando o dedo ou tocando aonde ele deve ir) pelo corredor, onde um soldadinho anda
-// para lá e para cá com uma luz vermelha na frente (é o que ele enxerga). Se o bicho entrar na luz
-// vermelha, o soldadinho acha ele: "Achei você!", e a polícia vem buscar o bicho e leva de volta
-// para o começo (é a parte engraçada). Se passar escondido, abre a outra porta, pega a chave e
+// "Espião": tudo visto de cima. O bicho começa numa salinha. Ela leva o bicho com o controle de
+// arrastar (onde ela encosta o dedo aparece uma rodinha, e o bicho anda para o lado que ela puxa)
+// ou com as setinhas do teclado; as portas abrem sozinhas quando ele chega perto. No corredor, um
+// soldadinho anda para lá e para cá com uma luz vermelha na frente (é o que ele enxerga). Se o
+// bicho entrar na luz vermelha, o soldadinho acha ele: "Achei você!", e a polícia vem buscar o
+// bicho e leva de volta para o começo (é a parte engraçada). Se passar escondido, pega a chave e
 // sai pela porta trancada. Cada fase tem outro bicho e fica um pouquinho mais difícil.
 export default function Espiao() {
   const raizRef = useRef(null);
@@ -67,6 +69,8 @@ const PORTAS = [
 const CHAVE = [13.1, 6.3];
 const INICIO = [1.8, 4];
 const VELOCIDADE = 2.4; // do bicho, em casinhas por segundo
+const RAIO = 0.36; // o "tamanho" do bicho para bater nas paredes (menor que o desenho, para passar fácil)
+const PERTO = 0.55; // a essa distância da porta (além do raio), ela abre sozinha
 const ABERTURA = 32; // metade do ângulo da luz vermelha, em graus
 const TOPO = 1.1; // o soldadinho anda entre essas duas alturas do corredor
 const FUNDO = 6.9;
@@ -120,7 +124,7 @@ function iniciarEspiao(raiz) {
   let config = NIVEIS[0];
   let tipo = null;
   let pos = [...INICIO];
-  let rota = []; // pontos por onde o bicho vai passar até onde ela mandou
+  let rota = []; // pontos por onde o bicho anda sozinho (saindo pela porta da saída)
   let portas = PORTAS.map((p) => ({ ...p, aberta: false }));
   let guardas = [];
   let temChave = false;
@@ -132,12 +136,22 @@ function iniciarEspiao(raiz) {
   let pulandoNoCarro = false;
   let sirene = null;
   let musica = null;
-  let arrastando = false;
+  let mexeu = false; // o bicho já andou nesta fase?
+  let jaTocou = false; // ela já encostou na tela alguma vez (aí a mãozinha do infinito some)
   let ultimoToque = Date.now();
   let ultimoAviso = 0;
   const avisos = new Set(); // falas que só aparecem uma vez por fase
   let quadro = 0;
   let antes = 0;
+
+  // O controle de arrastar (e as setinhas do teclado). O primeiro toque liga a musiquinha.
+  const controle = criarControle(raiz, {
+    aoTocar: () => {
+      jaTocou = true;
+      ultimoToque = Date.now();
+      if (!musica) ligarMusica();
+    },
+  });
 
   // ---------- Medidas: do mundo para a tela ----------
 
@@ -154,13 +168,6 @@ function iniciarEspiao(raiz) {
     el.style.top = `${t * u}px`;
     el.style.width = `${wl * u}px`;
     el.style.height = `${hl * u}px`;
-  }
-
-  function doMundo(evento) {
-    const r = predio.getBoundingClientRect();
-    const px = (evento.clientX - r.left) / u;
-    const py = (evento.clientY - r.top) / u;
-    return deitado ? [px, py] : [py, px];
   }
 
   function medir() {
@@ -264,63 +271,92 @@ function iniciarEspiao(raiz) {
     return true;
   }
 
-  // ---------- Portas, chave e caminho ----------
+  // ---------- Portas, chave e o andar do bicho ----------
 
+  // A porta brilha para mostrar aonde ir (e a voz ajuda, se for a hora)
   function chamarPorta(i, falar = true) {
     elPortas[i].classList.add("chamando");
     if (!falar) return;
     if (portas[i].saida && !temChave) avisar("trancada", "Está trancada! Precisa da chave!");
-    else avisar("toca-porta", "Toca na porta!");
+    else avisar("passa-porta", "Passa pela porta!");
   }
 
   function abrirPorta(i) {
     const porta = portas[i];
-    const el = elPortas[i];
-    if (porta.saida && !temChave) {
-      el.classList.remove("treme");
-      void el.offsetWidth;
-      el.classList.add("treme");
-      tocarEfeito("espiao/efeito-trancada", 0.6);
-      avisar("trancada", "Está trancada! Precisa da chave!");
-      return;
-    }
     porta.aberta = true;
-    el.classList.add("aberta");
-    el.classList.remove("chamando");
+    elPortas[i].classList.add("aberta");
+    elPortas[i].classList.remove("chamando");
     tocarEfeito("espiao/efeito-porta", 0.6);
     if (i === 0 && !avisos.has("cuidado")) {
       avisos.add("cuidado");
       falas.falar(["cuidado"], "Cuidado com o guarda! Não passa na luz vermelha!");
     }
     // A porta de saída abriu: o bicho sai correndo sozinho
-    if (porta.saida) rota = planejar([LARGURA + 1.4, porta.y]);
+    if (porta.saida) rota = [[LARGURA - 0.5, porta.y], [LARGURA + 1.4, porta.y]];
   }
 
-  // O caminho até o ponto que ela tocou: dentro da mesma sala é reto; para outra sala, passa
-  // pelo meio das portas. Se uma porta do caminho estiver fechada, o bicho para na frente dela.
-  function planejar(alvo) {
-    let r = regiao(pos[0]);
-    const t = regiao(alvo[0]);
-    const pontos = [];
-    while (r !== t) {
-      const ida = t > r ? 1 : -1;
-      const i = ida > 0 ? r : r - 1;
-      const porta = portas[i];
-      const antesDaPorta = [porta.x - ida * 0.7, porta.y];
-      if (!porta.aberta) {
-        pontos.push(antesDaPorta);
-        chamarPorta(i);
-        return pontos;
+  // O bicho chegou perto de uma porta fechada: ela abre sozinha. A da saída, sem a chave,
+  // só chacoalha (uma vez a cada vez que ele encosta).
+  function abrirSePerto() {
+    portas.forEach((p, i) => {
+      if (p.aberta) return;
+      const perto = Math.abs(pos[0] - p.x) < RAIO + PERTO && Math.abs(pos[1] - p.y) < VAO / 2 + 0.3;
+      if (!perto) {
+        p.encostou = false;
+        return;
       }
-      pontos.push(antesDaPorta, [porta.x + ida * 0.7, porta.y]);
-      r += ida;
+      if (!p.saida || temChave) {
+        abrirPorta(i);
+        return;
+      }
+      if (p.encostou) return;
+      p.encostou = true;
+      const el = elPortas[i];
+      el.classList.remove("treme");
+      void el.offsetWidth;
+      el.classList.add("treme");
+      tocarEfeito("espiao/efeito-trancada", 0.6);
+      avisar("trancada", "Está trancada! Precisa da chave!");
+    });
+  }
+
+  // O bicho cabe aqui? Não atravessa as paredes de fora nem as de dentro; nas paredes com porta,
+  // só passa pelo vão, e com a porta aberta.
+  function livre(x, y) {
+    const r = RAIO + GROSSURA / 2;
+    if (y < r || y > ALTURA - r || x < r) return false;
+    for (const p of portas) {
+      if (Math.abs(x - p.x) >= r) continue;
+      if (!p.aberta || Math.abs(y - p.y) > VAO / 2 - RAIO) return false;
     }
-    if (r === 3) pontos.push([LARGURA + 1.4, portas[2].y]);
-    else {
-      const [de, ate] = SALAS[r];
-      pontos.push([limitar(alvo[0], de + 0.6, ate - 0.6), limitar(alvo[1], 0.6, ALTURA - 0.6)]);
+    return true;
+  }
+
+  // Anda para o lado que ela puxa o controle. Se ele está de frente para uma porta mas um
+  // pouquinho para o lado, escorrega para o meio dela (assim ela não precisa acertar o vão).
+  function mover(dt) {
+    const d = controle.ler();
+    if (!d) return false;
+    ultimoToque = Date.now();
+    const [mx, my] = deitado ? [d.x, d.y] : [d.y, d.x];
+    const passo = VELOCIDADE * Math.min(1, 0.35 + d.forca) * dt;
+    const [x0, y0] = pos;
+    const nx = pos[0] + mx * passo;
+    if (livre(nx, pos[1])) pos[0] = nx;
+    else if (Math.abs(mx) > 0.3) {
+      const porta = portas.find(
+        (p) => Math.abs(nx - p.x) < RAIO + GROSSURA && Math.abs(pos[1] - p.y) < VAO / 2 + 0.6
+      );
+      if (porta && (porta.aberta || !porta.saida || temChave)) {
+        const dy = porta.y - pos[1];
+        pos[1] += Math.sign(dy) * Math.min(Math.abs(dy), passo);
+      }
     }
-    return pontos;
+    const ny = pos[1] + my * passo;
+    if (livre(pos[0], ny)) pos[1] = ny;
+    const andou = Math.hypot(pos[0] - x0, pos[1] - y0) > 0.0005;
+    if (andou) mexeu = true;
+    return andou;
   }
 
   function pegarChave() {
@@ -331,36 +367,8 @@ function iniciarEspiao(raiz) {
     cadeado.textContent = "🔓";
     elPortas[2].classList.add("chamando");
     tocarEfeito("espiao/efeito-chave", 0.7);
-    falas.falar(["pegou-chave"], "Aee! Pegou a chave! Agora toca na porta para sair!");
+    falas.falar(["pegou-chave"], "Aee! Pegou a chave! Agora vai para a porta!");
   }
-
-  // ---------- Toque ----------
-
-  const tocar = (e) => {
-    ultimoToque = Date.now();
-    if (!musica) ligarMusica();
-    if (bloqueado || alarme || saindo) return;
-    const p = doMundo(e);
-    // Tocou numa porta fechada: ela abre (o bicho não sai do lugar). Vale tocar um pouquinho
-    // fora dela, mas não muito: tocar no chão do lado da porta faz o bicho andar até lá.
-    const i = portas.findIndex(
-      (pt) => !pt.aberta && Math.abs(p[0] - pt.x) < 0.65 && Math.abs(p[1] - pt.y) < VAO / 2 + 0.3
-    );
-    if (i >= 0) {
-      abrirPorta(i);
-      return;
-    }
-    arrastando = true;
-    rota = planejar(p);
-  };
-  const arrastar = (e) => {
-    if (!arrastando || bloqueado || alarme || saindo) return;
-    ultimoToque = Date.now();
-    rota = planejar(doMundo(e));
-  };
-  const soltar = () => {
-    arrastando = false;
-  };
 
   // ---------- Os soldadinhos ----------
 
@@ -437,7 +445,6 @@ function iniciarEspiao(raiz) {
   function pego(g) {
     alarme = true;
     rota = [];
-    arrastando = false;
     g.estado = "achou";
     quemAchou = g;
     g.el.classList.add("achou");
@@ -581,15 +588,17 @@ function iniciarEspiao(raiz) {
     raiz.style.setProperty("--tam", (0.75 + (0.3 * (tipo.escala - 0.45)) / 1.05).toFixed(2));
     pos = [...INICIO];
     rota = [];
+    mexeu = false;
     bicho.className = "bicho-esp";
     medir();
     aparecer();
+    if (!jaTocou) controle.mostrarMao();
 
     bloqueado = true;
     const id = idDe(tipo);
     depois(
       () =>
-        falas.falar([`comeco-${id}`], `Vamos ajudar ${tipo.nome} a pegar a chave! Toca na porta!`, () => {
+        falas.falar([`comeco-${id}`], `Vamos ajudar ${tipo.nome} a pegar a chave!`, () => {
           bloqueado = false;
           ultimoToque = Date.now();
           chamarPorta(0, false);
@@ -601,10 +610,14 @@ function iniciarEspiao(raiz) {
   // Ela ficou um tempo sem tocar: uma ajudinha do que fazer agora
   function dica() {
     const r = regiao(pos[0]);
-    if (!portas[0].aberta) chamarPorta(0);
-    else if (r === 1 && !portas[1].aberta) chamarPorta(1);
-    else if (r <= 1) avisar("espera", "Espera o guarda passar e vai!");
-    else if (!temChave) {
+    if (!mexeu) {
+      controle.mostrarMao();
+      avisar("arrasta", "Põe o dedo na tela e arrasta!");
+    } else if (r === 0) chamarPorta(0);
+    else if (r === 1) {
+      chamarPorta(1, false);
+      avisar("espera", "Espera o guarda passar e vai!");
+    } else if (!temChave) {
       elChave.classList.add("chamando");
       avisar("olha-chave", "Olha a chave! Vai lá pegar!");
     } else chamarPorta(2);
@@ -643,6 +656,8 @@ function iniciarEspiao(raiz) {
     } else if (rota.length && !alarme) {
       andando = true;
       if (andarPara(rota[0], VELOCIDADE * dt)) rota.shift();
+    } else if (!bloqueado && !alarme && !saindo) {
+      andando = mover(dt);
     }
     const para = naTela(pos);
     if (para[0] > de[0] + 0.01) bicho.classList.add("direita");
@@ -650,6 +665,7 @@ function iniciarEspiao(raiz) {
     bicho.classList.toggle("andando", andando);
 
     if (!alarme && !saindo) {
+      if (!bloqueado) abrirSePerto();
       if (!temChave && distancia(pos, CHAVE) < 0.8) pegarChave();
       if (regiao(pos[0]) === 2 && !temChave && !avisos.has("chave") && avisar("olha-chave", "Olha a chave! Vai lá pegar!")) {
         avisos.add("chave");
@@ -702,10 +718,6 @@ function iniciarEspiao(raiz) {
     }
   }
 
-  raiz.addEventListener("pointerdown", tocar);
-  raiz.addEventListener("pointermove", arrastar);
-  window.addEventListener("pointerup", soltar);
-  window.addEventListener("pointercancel", soltar);
   window.addEventListener("resize", medir);
   document.body.classList.add("luvinha"); // o mouse vira a luvinha, igual nos outros jogos
 
@@ -723,10 +735,7 @@ function iniciarEspiao(raiz) {
     timers.clear();
     festa.forEach((el) => el.remove());
     festa.clear();
-    raiz.removeEventListener("pointerdown", tocar);
-    raiz.removeEventListener("pointermove", arrastar);
-    window.removeEventListener("pointerup", soltar);
-    window.removeEventListener("pointercancel", soltar);
+    controle.limpar();
     window.removeEventListener("resize", medir);
     document.body.classList.remove("luvinha");
     paredes.innerHTML = "";

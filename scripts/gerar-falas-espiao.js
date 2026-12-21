@@ -2,7 +2,7 @@
 // Uso: XI_KEY=<chave> node scripts/gerar-falas-espiao.js
 // Escreve os .mp3 em public/sounds/espiao/. Arquivos que já existem são pulados.
 // O jogo (app/espiao.js) chama as falas pelo nome do arquivo (bicho = palavra em minúsculas):
-//   comeco-<bicho>, pegou-<bicho>, saiu-<bicho>, cuidado, toca-porta, espera, olha-chave,
+//   comeco-<bicho>, pegou-<bicho>, saiu-<bicho>, cuidado, passa-porta, arrasta, espera, olha-chave,
 //   pegou-chave, trancada, policia, de-novo e guarda-achei (a voz do soldadinho).
 // Os efeitos (porta, trancada, apito, sirene, chave) são efeito-*.mp3 e a música é musica-fundo.mp3.
 const fs = require("fs");
@@ -19,15 +19,16 @@ const BILL = "pqHfZKP75CvOlQylNhV4"; // o soldadinho (a mesma voz do fazendeiro)
 
 const falas = [
   ["cuidado", "Cuidado com o guarda! Não passa na luz vermelha!"],
-  ["toca-porta", "Toca na porta!"],
+  ["passa-porta", "Passa pela porta!"],
+  ["arrasta", "Põe o dedo na tela e arrasta!"],
   ["espera", "Espera o guarda passar e vai!"],
   ["olha-chave", "Olha a chave! Vai lá pegar!"],
-  ["pegou-chave", "Aee! Pegou a chave! Agora toca na porta para sair!"],
+  ["pegou-chave", "Aee! Pegou a chave! Agora vai para a porta!"],
   ["trancada", "Está trancada! Precisa da chave!"],
   ["policia", "Lá vem a polícia!"],
   ["de-novo", "Tenta de novo!"],
   ["guarda-achei", "Achei você!", BILL],
-  ...bichos.map(([p, nome]) => [`comeco-${p}`, `Vamos ajudar ${nome} a pegar a chave! Toca na porta!`]),
+  ...bichos.map(([p, nome]) => [`comeco-${p}`, `Vamos ajudar ${nome} a pegar a chave!`]),
   ...bichos.map(([p, nome]) => [`pegou-${p}`, `Ihh! O guarda pegou ${nome}!`]),
   ...bichos.map(([p, nome]) => [`saiu-${p}`, `Aee! ${maiuscula(nome)} conseguiu sair!`]),
 ];

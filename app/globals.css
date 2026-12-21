@@ -142,7 +142,9 @@ body.luvinha .monstrinho .planta *,
 body.luvinha .monstrinho .monstro,
 body.luvinha .monstrinho .monstro *,
 body.luvinha .labirinto .tabuleiro,
-body.luvinha .labirinto .tabuleiro * {
+body.luvinha .labirinto .tabuleiro *,
+body.luvinha .espiao .predio,
+body.luvinha .espiao .predio * {
   cursor: var(--mao-aberta) !important;
 }
 
@@ -180,7 +182,9 @@ body.luvinha .monstrinho .planta *:active,
 body.luvinha .monstrinho .monstro:active,
 body.luvinha .monstrinho .monstro *:active,
 body.luvinha .labirinto .tabuleiro:active,
-body.luvinha .labirinto .tabuleiro *:active {
+body.luvinha .labirinto .tabuleiro *:active,
+body.luvinha .espiao .predio:active,
+body.luvinha .espiao .predio *:active {
   cursor: var(--mao-fechada) !important;
 }
 
@@ -997,17 +1001,17 @@ li .foto img {
   }
 }
 
-/* Celular deitado: os 8 cartões do menu cabem numa linha só */
+/* Celular deitado: os 9 cartões do menu cabem numa linha só */
 @media (max-height: 500px) and (orientation: landscape) {
   .menu {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(9, minmax(0, 1fr));
     gap: 0.5rem;
     padding: 0.7rem;
   }
 
   .cartao {
-    padding: 1rem 0.2rem 0.5rem;
-    font-size: min(1rem, 1.85vw);
+    padding: 1rem 0.15rem 0.5rem;
+    font-size: min(1rem, 1.55vw);
     border-width: 4px;
   }
 
@@ -1025,21 +1029,31 @@ li .foto img {
   }
 }
 
-/* Celular em pé: os cartões do menu ficam 2 em cada linha */
+/* Celular em pé: os 9 cartões do menu ficam 3 em cada linha (3 x 3, sem rolar) */
 @media (max-width: 600px) {
   .menu {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.2rem 1rem;
-    padding: 1.2rem 0.9rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.1rem 0.6rem;
+    padding: 1rem 0.7rem;
   }
 
   .cartao {
-    font-size: min(1.2rem, 4.4vw);
+    padding: 1rem 0.3rem 0.6rem;
+    font-size: min(1rem, 3.7vw);
+    border-width: 4px;
   }
 
   .cartao .figura {
-    width: min(112%, 19vh);
-    margin: -0.8rem 0 -0.2rem;
+    width: min(115%, 16vh);
+    margin: -0.6rem 0 -0.2rem;
+  }
+
+  .cartao .numero {
+    width: 1.8rem;
+    height: 1.8rem;
+    font-size: 1.05rem;
+    top: -0.6rem;
+    left: -0.5rem;
   }
 }
 
@@ -2608,17 +2622,9 @@ li .foto img {
   box-shadow: inset 0 6px 0 rgba(255, 255, 255, 0.35), inset 0 -10px 0 rgba(0, 0, 0, 0.12), 0 6px 14px rgba(0, 0, 0, 0.35);
 }
 
-/* O sétimo cartão do menu (sozinho na última linha) fica no meio */
+/* Se o último cartão do menu ficar sozinho na última linha, ele fica no meio */
 .menu .cartao:last-child:nth-child(3n + 1) {
   grid-column: 2;
-}
-
-@media (max-width: 600px) {
-  .menu .cartao:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-    justify-self: center;
-    width: calc(50% - 0.5rem);
-  }
 }
 
 @media (max-height: 500px) and (orientation: landscape) {
@@ -3359,4 +3365,444 @@ body.luvinha .monstrinho .trocar-monstro {
 .labirinto .bicho-lab.entrando img {
   scale: 0.2;
   opacity: 0;
+}
+
+/* ---------- Espião ---------- */
+/* Tudo é medido em casinhas: --u é o lado de uma casinha (o jogo calcula pelo tamanho da tela) */
+.espiao {
+  --u: 40px;
+  --tam: 0.9; /* tamanho do bicho */
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.18) 0 3px, transparent 4px) 0 0 / 46px 46px,
+    radial-gradient(circle at 70% 60%, rgba(51, 105, 30, 0.25) 0 3px, transparent 4px) 0 0 / 38px 38px,
+    linear-gradient(#aed581, #8bc34a);
+}
+
+.espiao .predio {
+  position: absolute;
+  transition: opacity 0.45s;
+}
+
+.espiao .predio.sumindo {
+  opacity: 0;
+}
+
+.espiao .piso {
+  position: absolute;
+}
+
+/* A salinha do começo: chão de tábuas */
+.espiao .piso-sala {
+  background: repeating-linear-gradient(
+    90deg,
+    #e0b07a 0 calc(var(--u) * 0.62),
+    #c99760 calc(var(--u) * 0.62) calc(var(--u) * 0.66)
+  );
+}
+
+.espiao.em-pe .piso-sala {
+  background: repeating-linear-gradient(
+    0deg,
+    #e0b07a 0 calc(var(--u) * 0.62),
+    #c99760 calc(var(--u) * 0.62) calc(var(--u) * 0.66)
+  );
+}
+
+/* O corredor do soldadinho: chão de ladrilhos */
+.espiao .piso-corredor {
+  background: conic-gradient(#eceff1 25%, #cfd8dc 0 50%, #eceff1 0 75%, #cfd8dc 0) 0 0 / var(--u) var(--u);
+}
+
+/* A sala da chave: tapete roxinho */
+.espiao .piso-tesouro {
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.22) 0 12%, transparent 14%) 0 0 / calc(var(--u) * 0.6) calc(var(--u) * 0.6),
+    #9575cd;
+}
+
+.espiao .paredes,
+.espiao .area-guardas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* A luz vermelha não atravessa as paredes: fica só dentro do corredor */
+.espiao .area-guardas {
+  inset: auto;
+  overflow: hidden;
+}
+
+.espiao .parede-esp {
+  position: absolute;
+  background: linear-gradient(135deg, #78909c, #455a64);
+  border-radius: calc(var(--u) * 0.08);
+  box-shadow: 0 calc(var(--u) * 0.06) calc(var(--u) * 0.08) rgba(0, 0, 0, 0.35);
+}
+
+/* As portas vistas de cima: uma tábua que gira na dobradiça para abrir */
+.espiao .porta {
+  position: absolute;
+  z-index: 3;
+  background: linear-gradient(90deg, #8d6e63, #5d4037);
+  border-radius: calc(var(--u) * 0.06);
+  box-shadow: 0 0 0 calc(var(--u) * 0.04) #3e2723;
+  transition: transform 0.6s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.espiao .porta.aberta {
+  transform: rotate(var(--abre));
+}
+
+/* Chamando para tocar: a porta brilha */
+.espiao .porta.chamando {
+  animation: chamar-porta 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes chamar-porta {
+  from {
+    box-shadow:
+      0 0 0 calc(var(--u) * 0.04) #3e2723,
+      0 0 calc(var(--u) * 0.1) calc(var(--u) * 0.05) rgba(255, 214, 0, 0.4);
+  }
+  to {
+    box-shadow:
+      0 0 0 calc(var(--u) * 0.04) #3e2723,
+      0 0 calc(var(--u) * 0.45) calc(var(--u) * 0.25) rgba(255, 214, 0, 0.95);
+  }
+}
+
+/* Porta trancada: chacoalha */
+.espiao .porta.treme {
+  animation: tremer-porta 0.4s ease-in-out;
+}
+
+@keyframes tremer-porta {
+  25% { translate: calc(var(--u) * -0.06) calc(var(--u) * 0.06); }
+  50% { translate: calc(var(--u) * 0.06) calc(var(--u) * -0.06); }
+  75% { translate: calc(var(--u) * -0.03) 0; }
+}
+
+.espiao .macaneta {
+  position: absolute;
+  left: 50%;
+  top: 85%;
+  width: calc(var(--u) * 0.3);
+  height: calc(var(--u) * 0.3);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff59d, #fbc02d 60%, #f57f17);
+  transform: translate(-50%, -50%);
+}
+
+.espiao.em-pe .macaneta {
+  left: 85%;
+  top: 50%;
+}
+
+.espiao .cadeado {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  font-size: calc(var(--u) * 0.75);
+  line-height: 1;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4));
+}
+
+.espiao.em-pe .cadeado {
+  left: 45%;
+  top: 50%;
+}
+
+/* A chave brilhando na sala do tesouro */
+.espiao .chave {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  width: calc(var(--u) * 1.2);
+  height: calc(var(--u) * 1.2);
+  margin: calc(var(--u) * -0.6) 0 0 calc(var(--u) * -0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--u) * 0.8);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 241, 118, 0.9), rgba(255, 213, 79, 0.35) 55%, transparent 70%);
+  animation: brilhar-chave 1s ease-in-out infinite alternate;
+}
+
+@keyframes brilhar-chave {
+  from { rotate: -12deg; scale: 0.95; }
+  to { rotate: 12deg; scale: 1.08; }
+}
+
+.espiao .chave.chamando {
+  animation-duration: 0.4s;
+}
+
+.espiao .chave.pegou {
+  visibility: hidden;
+}
+
+/* ---- Os soldadinhos (vistos de cima) ---- */
+.espiao .guarda {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+/* A luz vermelha: um pedaço de círculo na frente dele (é o que ele enxerga) */
+.espiao .guarda .visao {
+  position: absolute;
+  width: calc(var(--alcance) * 2 * var(--u));
+  height: calc(var(--alcance) * 2 * var(--u));
+  left: calc(var(--alcance) * -1 * var(--u));
+  top: calc(var(--alcance) * -1 * var(--u));
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 23, 68, 0.6), rgba(255, 82, 82, 0.28) 90%, transparent 100%);
+  -webkit-mask-image: conic-gradient(from 58deg, #000 0 64deg, transparent 64deg);
+  mask-image: conic-gradient(from 58deg, #000 0 64deg, transparent 64deg);
+}
+
+/* Achou! A luz pisca */
+.espiao .guarda.achou .visao {
+  animation: piscar-visao 0.25s steps(2) infinite;
+}
+
+@keyframes piscar-visao {
+  50% {
+    background: radial-gradient(closest-side, rgba(255, 235, 59, 0.8), rgba(255, 152, 0, 0.4) 90%, transparent 100%);
+  }
+}
+
+.espiao .corpo-guarda {
+  position: absolute;
+  width: calc(var(--u) * 1.4);
+  height: calc(var(--u) * 1.4);
+  left: calc(var(--u) * -0.7);
+  top: calc(var(--u) * -0.7);
+}
+
+.espiao .guarda.andando .corpo-guarda {
+  animation: marchar 0.3s ease-in-out infinite alternate;
+}
+
+@keyframes marchar {
+  from { scale: 1 1; }
+  to { scale: 1.06 0.96; }
+}
+
+/* Achou: pula de alegria */
+.espiao .guarda.achou .corpo-guarda {
+  animation: pular-guarda 0.3s ease-in-out infinite alternate;
+}
+
+@keyframes pular-guarda {
+  to { scale: 1.25; }
+}
+
+/* Os ombros do casaco vermelho, com as dragonas douradas nas pontas */
+.espiao .ombros {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 24%;
+  height: 52%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 9% 50%, #ffd54f 0 13%, transparent 14%),
+    radial-gradient(circle at 91% 50%, #ffd54f 0 13%, transparent 14%),
+    linear-gradient(#e53935, #b71c1c);
+  box-shadow: 0 0 0 calc(var(--u) * 0.04) #7f0000;
+}
+
+/* O rostinho aparece na frente do chapéu, mostrando para onde ele olha */
+.espiao .rosto {
+  position: absolute;
+  left: 33%;
+  top: 6%;
+  width: 34%;
+  height: 26%;
+  border-radius: 50%;
+  background: #ffcc80;
+  box-shadow: 0 0 0 calc(var(--u) * 0.03) #e0a060;
+}
+
+/* O chapelão preto e peludo, visto de cima */
+.espiao .chapeu {
+  position: absolute;
+  left: 21%;
+  top: 21%;
+  width: 58%;
+  height: 58%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #616161, #212121 65%, #000);
+  box-shadow: 0 0 calc(var(--u) * 0.06) calc(var(--u) * 0.03) rgba(0, 0, 0, 0.5);
+}
+
+/* O "!" em cima dele quando acha o bicho */
+.espiao .alerta {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--u) * 0.9);
+  height: calc(var(--u) * 0.9);
+  margin: calc(var(--u) * -1.75) 0 0 calc(var(--u) * -0.45);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font: bold calc(var(--u) * 0.75) Arial, Helvetica, sans-serif;
+  color: #fff;
+  background: #ff1744;
+  border: calc(var(--u) * 0.06) solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+}
+
+.espiao .guarda.achou .alerta {
+  display: flex;
+  animation: aparecer-lab 0.35s ease-out;
+}
+
+/* ---- O bicho ---- */
+.espiao .bicho-esp {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  width: calc(var(--u) * 1.8);
+  height: calc(var(--u) * 1.8);
+  margin: calc(var(--u) * -0.9) 0 0 calc(var(--u) * -0.9);
+  pointer-events: none;
+}
+
+.espiao .bicho-esp .vira,
+.espiao .bicho-esp .passo {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.espiao .bicho-esp.direita .vira {
+  transform: scaleX(-1);
+}
+
+.espiao .bicho-esp img {
+  width: calc(100% * var(--tam));
+  height: calc(100% * var(--tam));
+  object-fit: contain;
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.35));
+  transition:
+    scale 0.4s ease-in,
+    opacity 0.4s ease-in;
+}
+
+.espiao .bicho-esp.andando .passo {
+  animation: andar-lab 0.22s ease-in-out infinite alternate;
+}
+
+.espiao .bicho-esp.assustado .passo {
+  animation: bater-lab 0.35s ease-in-out infinite;
+}
+
+.espiao .bicho-esp.feliz .passo {
+  animation: pulinho 0.25s ease-in-out infinite alternate;
+}
+
+.espiao .bicho-esp.aparecendo .passo {
+  animation: aparecer-lab 0.5s ease-out;
+}
+
+/* Pulou no carro da polícia */
+.espiao .bicho-esp.no-carro img {
+  scale: 0.2;
+  opacity: 0;
+}
+
+/* A chave que ele está levando, do ladinho */
+.espiao .chave-levando {
+  position: absolute;
+  right: -10%;
+  top: -10%;
+  font-size: calc(var(--u) * 0.55);
+  display: none;
+  animation: brilhar-chave 0.6s ease-in-out infinite alternate;
+}
+
+.espiao .bicho-esp.com-chave .chave-levando {
+  display: block;
+}
+
+/* ---- O carro da polícia (visto de cima, de frente para cima) ---- */
+.espiao .viatura {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 8;
+  width: calc(var(--u) * 1.3);
+  height: calc(var(--u) * 2.3);
+  margin: calc(var(--u) * -1.15) 0 0 calc(var(--u) * -0.65);
+  display: none;
+  pointer-events: none;
+}
+
+.espiao .viatura.visivel {
+  display: block;
+}
+
+.espiao .viatura .rodas {
+  position: absolute;
+  left: -9%;
+  right: -9%;
+  top: 13%;
+  bottom: 13%;
+  border-radius: calc(var(--u) * 0.08);
+  background: linear-gradient(#212121 0 22%, transparent 22% 78%, #212121 78% 100%);
+}
+
+.espiao .viatura .lataria {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(var(--u) * 0.4);
+  background: linear-gradient(#263238 0 17%, #81d4fa 17% 29%, #fafafa 29% 70%, #81d4fa 70% 79%, #263238 79% 100%);
+  box-shadow:
+    inset 0 0 0 calc(var(--u) * 0.05) #263238,
+    0 calc(var(--u) * 0.1) calc(var(--u) * 0.15) rgba(0, 0, 0, 0.4);
+  animation: balancar-carro 0.3s ease-in-out infinite alternate;
+}
+
+@keyframes balancar-carro {
+  to { scale: 1.04 0.97; }
+}
+
+/* A sirene em cima do carro: vermelho e azul piscando */
+.espiao .giroflex {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: 44%;
+  height: 12%;
+  border-radius: calc(var(--u) * 0.06);
+  background: linear-gradient(90deg, #f44336 50%, #2196f3 50%);
+  animation: giroflex 0.35s steps(1) infinite;
+}
+
+@keyframes giroflex {
+  0% {
+    box-shadow: calc(var(--u) * -0.3) 0 calc(var(--u) * 0.5) calc(var(--u) * 0.2) rgba(244, 67, 54, 0.9);
+  }
+  50% {
+    box-shadow: calc(var(--u) * 0.3) 0 calc(var(--u) * 0.5) calc(var(--u) * 0.2) rgba(33, 150, 243, 0.9);
+  }
 }

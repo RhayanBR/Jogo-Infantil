@@ -17,6 +17,10 @@ Feitos até agora:
 - Labirinto: labirinto/ (vamos-brincar, vem-por-aqui, ajuda-<bicho>, achou-<bicho> e os efeitos
   efeito-passo/parede/saida.mp3; gerado por scripts/gerar-falas-labirinto.js, sem índice: o jogo
   chama pelo nome do arquivo). O bicho aparece com monstrinho-pop.mp3 e comemora com public/sons/<palavra>.mp3.
+- Espião: espiao/ (comeco-/pegou-/saiu-<bicho>, cuidado, toca-porta, espera, olha-chave, pegou-chave,
+  trancada, policia, de-novo; guarda-achei na voz Bill; efeitos porta/trancada/apito/sirene/chave e
+  musica-fundo.mp3 em loop). Gerado por scripts/gerar-falas-espiao.js, sem índice. A saída usa
+  labirinto/efeito-saida.mp3.
 - Sons dos bichos: public/sons/<palavra>.mp3 (e toque-monstrinho, toque-nuvem)
 
 Família e Palavras: familia/ (letras e nomes) e soletrar/ (frases que dependem do bicho, letras,

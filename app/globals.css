@@ -144,7 +144,8 @@ body.luvinha .monstrinho .monstro *,
 body.luvinha .labirinto,
 body.luvinha .labirinto *,
 body.luvinha .espiao,
-body.luvinha .espiao * {
+body.luvinha .espiao *,
+body.luvinha .corrida-pasto .pasto-tela {
   cursor: var(--mao-aberta) !important;
 }
 
@@ -184,7 +185,8 @@ body.luvinha .monstrinho .monstro *:active,
 body.luvinha .labirinto:active,
 body.luvinha .labirinto *:active,
 body.luvinha .espiao:active,
-body.luvinha .espiao *:active {
+body.luvinha .espiao *:active,
+body.luvinha .corrida-pasto .pasto-tela:active {
   cursor: var(--mao-fechada) !important;
 }
 
@@ -1001,17 +1003,17 @@ li .foto img {
   }
 }
 
-/* Celular deitado: os 9 cartões do menu cabem numa linha só */
+/* Celular deitado: os 10 cartões do menu cabem numa linha só */
 @media (max-height: 500px) and (orientation: landscape) {
   .menu {
-    grid-template-columns: repeat(9, minmax(0, 1fr));
-    gap: 0.5rem;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 0.4rem;
     padding: 0.7rem;
   }
 
   .cartao {
     padding: 1rem 0.15rem 0.5rem;
-    font-size: min(1rem, 1.55vw);
+    font-size: min(1rem, 1.4vw);
     border-width: 4px;
   }
 
@@ -2873,6 +2875,28 @@ li .foto img {
   }
 }
 
+/* Com 10 jogos: no computador (e no tablet deitado) ficam 5 em cada linha, em 2 linhas */
+@media (min-width: 601px) and (min-height: 501px) and (orientation: landscape) {
+  .menu {
+    grid-template-columns: repeat(5, minmax(0, 15rem));
+  }
+
+  .menu .cartao:last-child:nth-child(3n + 1) {
+    grid-column: auto;
+  }
+
+  .menu .cartao .figura {
+    width: min(100%, 23vh);
+  }
+}
+
+/* Tablet em pé: 3 por linha em 4 linhas, com as figuras um pouco menores para caber */
+@media (min-width: 601px) and (orientation: portrait) {
+  .menu .cartao .figura {
+    width: min(100%, 13vh);
+  }
+}
+
 /* O lobo passeia devagar enquanto ela constrói: vira para onde anda e balança as perninhas */
 .lobo.virado .lobo-poses {
   transform: scaleX(-1);
@@ -3980,5 +4004,457 @@ body.luvinha .monstrinho .trocar-monstro {
   }
   50% {
     box-shadow: calc(var(--u) * 0.3) 0 calc(var(--u) * 0.5) calc(var(--u) * 0.2) rgba(33, 150, 243, 0.9);
+  }
+}
+
+/* ---------- Corrida no pasto (jogo lateral desenhado num canvas, app/pasto.js) ---------- */
+/* A fase do jogo fica em data-fase: escolhendo, jogando, bandeira, celeiro ou final */
+.corrida-pasto {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  background: #e3f6ff;
+}
+
+.corrida-pasto .pasto-tela {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Os quadradinhos da palavra, lá em cima: a letra cinza clarinha mostra o que falta pegar */
+.corrida-pasto .pasto-palavra {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: none;
+  gap: min(0.6rem, 1.6vmin);
+  pointer-events: none;
+}
+
+.corrida-pasto:is([data-fase="jogando"], [data-fase="bandeira"], [data-fase="celeiro"]) .pasto-palavra {
+  display: flex;
+}
+
+/* Celular em pé: a palavra desce para baixo da casinha e do botão de som (lá em cima não cabe) */
+@media (max-width: 560px) {
+  .corrida-pasto .pasto-palavra {
+    top: calc(max(12px, env(safe-area-inset-top)) + 78px);
+  }
+}
+
+.corrida-pasto .pasto-palavra .slot {
+  position: relative;
+  width: min(4.4rem, 12vmin, calc((100vw - 2rem) / var(--letras, 4) - 0.6rem));
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.8);
+  border: 4px dashed #bcaaa4;
+  border-radius: 1rem;
+}
+
+.corrida-pasto .pasto-palavra .slot img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 190%;
+  transform: translate(-50%, -50%);
+  opacity: 0.3;
+}
+
+.corrida-pasto .pasto-palavra .slot.cheio {
+  background: white;
+  border: 4px solid var(--cor, #e0607e);
+  animation: pasto-encher 0.4s ease-out;
+}
+
+.corrida-pasto .pasto-palavra .slot.cheio img {
+  opacity: 1;
+}
+
+/* Palavra completa: os quadradinhos pulam juntos */
+.corrida-pasto .pasto-palavra.completa .slot {
+  animation: pasto-completa 0.35s ease-in-out 6 alternate;
+}
+
+@keyframes pasto-encher {
+  from {
+    transform: scale(1.35);
+  }
+}
+
+@keyframes pasto-completa {
+  to {
+    transform: translateY(-6px) scale(1.08);
+  }
+}
+
+/* Botão do som, no canto de cima (do outro lado da casinha de voltar) */
+.corrida-pasto .pasto-som {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 30;
+  font-size: 2.2rem;
+  line-height: 1;
+  padding: 0.4rem 0.55rem;
+  background: white;
+  border: 4px solid #ddd;
+  border-radius: 1rem;
+  cursor: pointer;
+}
+
+/* O botão grande de pular */
+.corrida-pasto .pasto-pular {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 20;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: clamp(5.5rem, 19vmin, 8.5rem);
+  aspect-ratio: 1;
+  padding: 0;
+  font: bold clamp(1rem, 3.6vmin, 1.6rem) Arial, Helvetica, sans-serif;
+  color: white;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+  background: radial-gradient(circle at 35% 30%, #9be77b, #43a047 70%);
+  border: 5px solid white;
+  border-radius: 50%;
+  box-shadow: 0 7px 0 #2e7d32, 0 10px 18px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.corrida-pasto .pasto-pular .seta {
+  font-size: 1.5em;
+  line-height: 1;
+}
+
+.corrida-pasto[data-fase="jogando"] .pasto-pular {
+  display: flex;
+}
+
+.corrida-pasto .pasto-pular:active {
+  transform: translateY(5px);
+  box-shadow: 0 2px 0 #2e7d32;
+}
+
+/* Vem um obstáculo e ela ainda não pulou: o botão chama */
+.corrida-pasto .pasto-pular.chamando {
+  animation: pasto-chamar 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes pasto-chamar {
+  to {
+    transform: scale(1.12);
+    box-shadow: 0 7px 0 #2e7d32, 0 0 0 10px rgba(255, 255, 255, 0.6);
+  }
+}
+
+/* ---- Escolher o bicho ---- */
+.corrida-pasto .pasto-escolha {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: min(1.4rem, 3vh);
+  padding: 1rem;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.corrida-pasto[data-fase="escolhendo"] .pasto-escolha {
+  display: flex;
+}
+
+.corrida-pasto .pasto-titulo {
+  margin: 0;
+  font: bold min(3.4rem, 9vw, 9vh) Arial, Helvetica, sans-serif;
+  color: white;
+  -webkit-text-stroke: 0.09em #558b2f;
+  paint-order: stroke fill;
+  text-shadow: 0 5px 0 #33691e;
+  text-align: center;
+}
+
+.corrida-pasto .pasto-bichos {
+  display: flex;
+  gap: min(1.5rem, 3vw);
+  align-items: stretch;
+}
+
+.corrida-pasto .pasto-bicho {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  width: min(15rem, 29vw, 36vh);
+  padding: 0.6rem 0.5rem 0.8rem;
+  font: bold min(1.8rem, 5vw, 5.5vh) Arial, Helvetica, sans-serif;
+  color: var(--cor);
+  background: linear-gradient(#fff 45%, color-mix(in srgb, var(--cor) 18%, white));
+  border: 5px solid var(--cor);
+  border-radius: 1.8rem;
+  box-shadow: 0 8px 0 var(--cor);
+  cursor: pointer;
+}
+
+.corrida-pasto .pasto-bicho img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.corrida-pasto .pasto-bicho:not(.em-breve) img {
+  animation: quicar-figura 0.8s ease-in-out infinite alternate;
+}
+
+.corrida-pasto .pasto-bicho:not(.em-breve):active {
+  transform: translateY(6px);
+  box-shadow: 0 2px 0 var(--cor);
+}
+
+/* Os próximos bichos: só a sombra, com cadeado */
+.corrida-pasto .pasto-bicho.em-breve {
+  --cor: #b0bec5;
+  cursor: default;
+}
+
+.corrida-pasto .pasto-bicho.em-breve img {
+  filter: brightness(0) opacity(0.16);
+}
+
+.corrida-pasto .pasto-bicho .cadeado {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: min(3rem, 9vh, 9vw);
+}
+
+/* Carregando as imagens: uma barrinha discreta embaixo dos cartões */
+.corrida-pasto .pasto-carregando {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font: bold 1rem Arial, Helvetica, sans-serif;
+  color: #607d8b;
+}
+
+.corrida-pasto[data-carregado] .pasto-carregando {
+  visibility: hidden;
+}
+
+.corrida-pasto .pasto-carregando .barra {
+  width: 8rem;
+  height: 0.5rem;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.8);
+  border-radius: 1rem;
+}
+
+.corrida-pasto .pasto-carregando .barra span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: #7cb342;
+  transition: width 0.2s;
+}
+
+/* Tocou antes de terminar de carregar: o cartão fica esperando e o jogo começa sozinho */
+.corrida-pasto[data-esperando] .pasto-bicho:not(.em-breve) {
+  opacity: 0.6;
+}
+
+/* ---- Festa final ---- */
+.corrida-pasto .pasto-final {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0.8rem;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.corrida-pasto[data-fase="final"] .pasto-final {
+  display: flex;
+}
+
+.corrida-pasto .pasto-festa {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: min(0.5rem, 1.2vh);
+  max-width: 94vw;
+  max-height: 94vh;
+  box-sizing: border-box;
+  padding: min(1.1rem, 2vh) min(2rem, 4vw);
+  background: rgba(255, 255, 255, 0.97);
+  border: 6px solid var(--cor, #e0607e);
+  border-radius: 2rem;
+  box-shadow: 0 10px 0 var(--cor, #e0607e), 0 16px 30px rgba(0, 0, 0, 0.2);
+  animation: pasto-entrar 0.5s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.corrida-pasto .pasto-estrelas {
+  font-size: min(3.2rem, 7vh, 11vw);
+  line-height: 1;
+  letter-spacing: 0.15em;
+  color: #ffc107;
+  text-shadow: 0 3px 0 #ff8f00;
+}
+
+/* O bicho feliz dá pulinhos */
+.corrida-pasto .pasto-feliz {
+  width: min(17rem, 30vh, 55vw);
+  aspect-ratio: 1;
+  animation: pasto-pulinho 0.45s ease-in-out infinite alternate;
+}
+
+.corrida-pasto .pasto-palavra-final {
+  display: flex;
+}
+
+/* A letra ocupa só o meio da imagem: as margens negativas juntam as letras */
+.corrida-pasto .pasto-palavra-final img {
+  --l: min(9rem, 15vh, 21vw);
+  width: var(--l);
+  margin: calc(var(--l) * -0.2);
+  transition: transform 0.25s, filter 0.25s;
+  animation: pasto-letra-entra 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+
+.corrida-pasto .pasto-palavra-final img.acesa {
+  transform: translateY(-8%) scale(1.18);
+  filter: drop-shadow(0 0 10px #ffd54f);
+}
+
+.corrida-pasto .pasto-silabas {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font: bold min(3rem, 7vh, 10vw) Arial, Helvetica, sans-serif;
+  color: #90a4ae;
+}
+
+.corrida-pasto .pasto-silabas .silaba {
+  transition: transform 0.25s, color 0.25s;
+}
+
+.corrida-pasto .pasto-silabas .silaba.acesa {
+  color: var(--cor, #e0607e);
+  transform: scale(1.3);
+}
+
+.corrida-pasto .pasto-silabas .ponto {
+  color: #cfd8dc;
+}
+
+.corrida-pasto .pasto-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: min(1rem, 2vw);
+  margin-top: min(0.4rem, 1vh);
+}
+
+.corrida-pasto .pasto-botoes button {
+  font: bold min(1.6rem, 4.5vh, 5.5vw) Arial, Helvetica, sans-serif;
+  padding: min(0.8rem, 1.8vh) min(1.4rem, 4vw);
+  border: 4px solid;
+  border-radius: 1.4rem;
+  cursor: pointer;
+}
+
+.corrida-pasto .pasto-de-novo {
+  color: white;
+  background: #43a047;
+  border-color: #2e7d32;
+  box-shadow: 0 6px 0 #2e7d32;
+}
+
+.corrida-pasto .pasto-voltar {
+  color: #546e7a;
+  background: white;
+  border-color: #b0bec5;
+  box-shadow: 0 6px 0 #b0bec5;
+}
+
+.corrida-pasto .pasto-botoes button:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+@keyframes pasto-entrar {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+@keyframes pasto-pulinho {
+  to {
+    transform: translateY(-7%) rotate(-3deg);
+  }
+}
+
+@keyframes pasto-letra-entra {
+  from {
+    transform: scale(0) rotate(-20deg);
+  }
+}
+
+/* Celular deitado: a festa fica em duas colunas (o bicho de um lado, a palavra do outro) */
+@media (orientation: landscape) and (max-height: 560px) {
+  .corrida-pasto .pasto-festa {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-areas: "feliz estrelas" "feliz palavra" "feliz silabas" "feliz botoes";
+    align-items: center;
+    justify-items: center;
+    column-gap: 4vw;
+  }
+
+  .corrida-pasto .pasto-estrelas {
+    grid-area: estrelas;
+  }
+
+  .corrida-pasto .pasto-feliz {
+    grid-area: feliz;
+    width: min(62vh, 32vw);
+  }
+
+  .corrida-pasto .pasto-palavra-final {
+    grid-area: palavra;
+  }
+
+  .corrida-pasto .pasto-palavra-final img {
+    --l: min(22vh, 12vw);
+  }
+
+  .corrida-pasto .pasto-silabas {
+    grid-area: silabas;
+  }
+
+  .corrida-pasto .pasto-botoes {
+    grid-area: botoes;
+  }
+
+  .corrida-pasto .pasto-bicho {
+    width: min(13rem, 22vw, 52vh);
   }
 }

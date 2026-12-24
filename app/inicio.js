@@ -10,6 +10,7 @@ import Monstrinho from "./monstrinho";
 import Dinossauro from "./dinossauro";
 import Labirinto from "./labirinto";
 import Espiao from "./espiao";
+import Pasto from "./pasto";
 
 // Os jogos da tela inicial, na ordem: o número no cantinho de cada cartão é a posição aqui.
 // As figuras são renderizadas em 3D no Blender (public/menu e public/monstrinho).
@@ -23,6 +24,7 @@ const JOGOS = [
   { id: "dinossauro", nome: "Dinossauro", cor: "#558b2f", imagem: "/menu/dinossauro.png" },
   { id: "labirinto", nome: "Labirinto", cor: "#6d4c41", imagem: "/menu/labirinto.svg" },
   { id: "espiao", nome: "Espião", cor: "#3949ab", imagem: "/menu/espiao.svg" },
+  { id: "pasto", nome: "Corrida no pasto", cor: "#7cb342", imagem: "/bichos/vaca/feliz.png" },
 ];
 
 // Barulhinhos do menu: um quando o mouse passa por cima do jogo e outro quando ela escolhe.
@@ -72,6 +74,7 @@ export default function Inicio() {
       {jogo === "dinossauro" && <Dinossauro />}
       {jogo === "labirinto" && <Labirinto />}
       {jogo === "espiao" && <Espiao />}
+      {jogo === "pasto" && <Pasto />}
     </>
   );
 }

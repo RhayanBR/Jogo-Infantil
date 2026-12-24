@@ -3,15 +3,18 @@ import { criarVoz } from "./voz";
 import { GRAVADAS } from "./falas-soletrar";
 import { ANIMAIS_CORRIDA, imagensDoAnimal } from "./animaisCorrida";
 import { somLigado, alternarSom, aoMudarSom } from "./som-ligado";
+import { criarMusica } from "./musicaCorrida";
 
 // "Corrida no pasto": um joguinho de correr e pular visto de lado, bem simplesinho.
-// Ela escolhe o bicho (por enquanto só a vaca) e ele anda sozinho pelo pasto, devagar. Ela só
-// precisa pular (tocando na tela, no botão PULAR, ou com espaço/setinha para cima) para passar
-// pelos fardos de feno, cercas baixas e poças de lama. Se bater, o bicho tropeça, dá um passinho
-// para trás e segue: não tem "perdeu". Pelo caminho ficam as letras do nome do bicho (V-A-C-A);
-// a que passar sem ela pegar volta mais para a frente, então a palavra sempre se completa.
-// No fim tem um mastro com bandeira (quanto mais alto ela pular nele, mais estrelas) e o celeiro,
-// onde o bicho entra. Aí vem a festa: o bicho feliz, a palavra inteira e as sílabas faladas.
+// Ela escolhe o bicho (por enquanto só a vaca) e SEGURA o botão CORRER (ou a setinha → / D) para ele
+// andar: primeiro devagar, depois trotando e, segurando bastante, correndo rápido. Soltou, ele vai
+// parando. Parado, ele respira, depois pasta e, de vez em quando, faz um cocô (e o montinho fica no
+// pasto). Para pular os fardos, cercas e poças ela toca em PULAR (ou espaço/setinha para cima).
+// Se bater, o bicho cai de um jeito engraçado, fica tontinho e levanta: não tem "perdeu".
+// Pelo caminho ficam as letras do nome do bicho (V-A-C-A); a que passar sem ela pegar volta mais
+// para a frente, então a palavra sempre se completa. No fim tem um mastro com bandeira (quanto mais
+// alto ela pular nele, mais estrelas) e o celeiro, onde o bicho entra. Aí vem a festa.
+// A música (app/musicaCorrida.js) acelera junto com o bicho.
 export default function Pasto() {
   const raizRef = useRef(null);
 
@@ -25,6 +28,11 @@ export default function Pasto() {
       <canvas className="pasto-tela" />
       <div className="pasto-palavra" aria-hidden="true" />
       <button className="pasto-som" aria-label="Ligar ou desligar o som" />
+      <button className="pasto-correr" aria-label="Correr (segurar)">
+        <span className="velocimetro" aria-hidden="true" />
+        <span className="seta">➡</span>
+        CORRER
+      </button>
       <button className="pasto-pular" aria-label="Pular">
         <span className="seta">⬆</span>
         PULAR
@@ -77,23 +85,54 @@ const ALTURA_VISTA = 560;
 const LARGURA_VISTA = 470; // no celular em pé é a largura que manda: assim a vaca não fica pequenininha
 const TAMANHO_BICHO = 190; // lado do sprite desenhado
 const METADE_BICHO = 18; // metade da largura do "corpo" que bate nos obstáculos (pequena: é para ser fácil)
-const VELOCIDADE = 150; // anda sozinho, bem devagarinho (unidades por segundo)
-const DEVAGAR = 70; // segurando a setinha para a esquerda
-const DEPRESSA = 215; // segurando a setinha para a direita
-const NO_AR = 1.2; // no ar ele avança um pouquinho mais, para o pulo passar folgado pelo obstáculo
+
+// Velocidades (unidades por segundo). Segurando CORRER ela passa por caminhada → trote → corrida.
+const VEL_ANDAR = 70;
+const VEL_TROTE = 150;
+const VEL_MAX = 260;
+// Quanto a velocidade sobe por segundo enquanto ela segura: sai logo do lugar e demora mais para
+// chegar no máximo (~0,5 s andando, ~1,6 s trotando, ~4 s correndo rápido)
+const acelerar = (v) => (v < VEL_ANDAR ? 150 : v < VEL_TROTE ? 70 : 42);
+const frear = (v) => 70 + v * 1.1; // soltou: vai parando suave (do máximo até parar em ~1,2 s)
+const PULO_FRENTE = 95; // pulando parada, ela ainda dá um pulinho para a frente (passa o obstáculo)
+// O andamento da música acompanha a velocidade: parada ~82, andando ~105, trotando ~140, correndo ~192
+const BPM_DA_VELOCIDADE = [
+  [0, 82],
+  [VEL_ANDAR, 105],
+  [VEL_TROTE, 140],
+  [VEL_MAX, 192],
+];
+
 const GRAVIDADE = 1300;
 const IMPULSO = 780; // o pulo sobe ~234 unidades e fica ~1,2 s no ar: dá para errar um pouco a hora e passar
 const COYOTE = 0.15; // ainda pode pular logo depois de sair do chão
 const LEMBRA_PULO = 0.15; // se ela tocar um tiquinho antes de cair, pula quando encostar no chão
-const QPS_ANDANDO = 9; // quadros por segundo da caminhada na velocidade normal (~111 ms cada)
-const TEMPO_TROPECO = 0.6;
-const RECUO = 0.22; // quanto tempo do tropeço ele anda para trás
+const QPS_TROTE = 9; // quadros por segundo da caminhada no trote; os 8 quadros andam junto com a velocidade
+const INCLINA_MAX = 0.06; // correndo no máximo, o bicho inclina um pouquinho para a frente (~3,4°)
+
+// Batida: susto, desequilíbrio, no chão tontinho, levantando (~1,1 s)
+const QUADROS_BATEU = [0.16, 0.24, 0.42, 0.3];
+const DURA_BATEU = QUADROS_BATEU.reduce((a, b) => a + b, 0);
+const TREMOR = 0.35; // a câmera treme um tiquinho na batida
+
+// Parada: respira, pasta e, de vez em quando, faz cocô
+const RESPIRA = 2.5; // até aqui só respira
+const COCO_APOS = 7; // parada há tanto tempo, faz cocô
+const QUADROS_COCO = [0.4, 0.55, 0.45];
+const DURA_COCO = QUADROS_COCO.reduce((a, b) => a + b, 0);
+const COCO_ESPERA = 10; // entre um cocô e outro
+const MAX_MONTINHOS = 3; // na tela ao mesmo tempo
+const PASTA_ABAIXA = 0.4; // pasta_00 (abaixando a cabeça), só na entrada
+const QUADROS_PASTA = [0.5, 0.6, 0.35]; // pasta_01, pasta_02, pasta_03 em ciclo
+const CICLO_PASTA = QUADROS_PASTA.reduce((a, b) => a + b, 0);
+
 const MASTRO = 340; // altura do mastro da bandeira
 const LETRA = 150; // tamanho da imagem da letra (a letra mesmo ocupa uns 47% dela)
 const CELEIRO = 400; // tamanho da imagem do celeiro
 const CELEIRO_CHAO = 298 / 400; // onde fica o chão dentro da imagem do celeiro
 const PORTA = (105 + 218) / 2 / 400; // meio da porta, na imagem do celeiro
 const CORES_CONFETE = ["#ff5252", "#ffca28", "#66bb6a", "#42a5f5", "#ab47bc", "#ff8a65"];
+const CORES_CAPIM = ["#7cb342", "#9ccc65", "#558b2f"];
 
 const IMG_CELEIRO = "/cenario/celeiro-aberto.png";
 const IMG_CERCA = "/cenario/cerca-h.png";
@@ -101,9 +140,8 @@ const IMG_TUFO = "/cenario/tufo.png";
 const letraViva = (l, i) => `/letras/c${i % 5}/${l}.png`;
 const letraCinza = (l) => `/letras/cinza/${l}.png`;
 
+// Sons gravados; os outros efeitos (pulo, letra, tontura, mastigar, pum, plop, fanfarra) são da música
 const SONS = {
-  pulo: ["/sounds/pulo.mp3", 0.35],
-  letra: ["/sounds/acerto.mp3", 0.5],
   batida: ["/sounds/porquinhos/efeito-blonk.mp3", 0.5],
   lama: ["/sounds/dinossauro/efeito-respingo.mp3", 0.6],
   festa: ["/sounds/comemoracao.mp3", 0.5],
@@ -115,12 +153,37 @@ const OBSTACULOS = {
   poca: { largura: 112, altura: 4, som: "lama" },
 };
 
+const FALA_COMECO = "Segura a setinha para correr! Pega as letras!";
+
 // Número "aleatório" que é sempre o mesmo para o mesmo i (tufinhos, pedrinhas e nuvens não pulam de lugar)
 const sorte = (i) => {
   const n = Math.sin(i * 127.1 + 311.7) * 43758.5453;
   return n - Math.floor(n);
 };
 const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function bpmDaVelocidade(v) {
+  const t = BPM_DA_VELOCIDADE;
+  if (v <= t[0][0]) return t[0][1];
+  for (let k = 1; k < t.length; k++) {
+    if (v <= t[k][0]) {
+      const [v0, b0] = t[k - 1];
+      const [v1, b1] = t[k];
+      return b0 + ((b1 - b0) * (v - v0)) / (v1 - v0);
+    }
+  }
+  return t[t.length - 1][1];
+}
+
+// Em qual quadro de uma sequência estamos, `t` segundos depois de começar (-1 = acabou)
+function quadroDaSequencia(duracoes, t) {
+  let soma = 0;
+  for (let k = 0; k < duracoes.length; k++) {
+    soma += duracoes[k];
+    if (t < soma) return k;
+  }
+  return -1;
+}
 
 // A fase: para cada letra um trechinho com um obstáculo. As letras de número par ficam no chão
 // (ele pega andando); as outras ficam no alto, em cima do obstáculo (só pega pulando).
@@ -154,6 +217,7 @@ function iniciarPasto(raiz) {
   }
 
   const voz = criarVoz(depois);
+  const musica = criarMusica();
   const efeitos = new Set(); // sons tocando agora (para parar se ela desligar o som ou sair)
   let vivo = true;
 
@@ -161,6 +225,7 @@ function iniciarPasto(raiz) {
   const ctx = tela.getContext("2d");
   const palavraEl = raiz.querySelector(".pasto-palavra");
   const somBtn = raiz.querySelector(".pasto-som");
+  const correrBtn = raiz.querySelector(".pasto-correr");
   const pularBtn = raiz.querySelector(".pasto-pular");
   const barra = raiz.querySelector(".pasto-carregando .barra span");
   const estrelasEl = raiz.querySelector(".pasto-estrelas");
@@ -235,6 +300,10 @@ function iniciarPasto(raiz) {
     voz.falar(texto);
   }
 
+  // A música abaixa enquanto alguém fala (gravação ou voz do navegador)
+  const falandoAgora = () =>
+    voz.falando || (!!gravacaoFalando && !gravacaoFalando.paused && !gravacaoFalando.ended);
+
   function silenciar() {
     efeitos.forEach((a) => a.pause());
     efeitos.clear();
@@ -245,11 +314,20 @@ function iniciarPasto(raiz) {
     somBtn.textContent = somLigado() ? "🔊" : "🔇";
   }
   mostrarSom();
-  const pararDeOuvir = aoMudarSom(mostrarSom);
+  musica.ligar(somLigado());
+  const pararDeOuvir = aoMudarSom((ligado) => {
+    mostrarSom();
+    musica.ligar(ligado);
+  });
   somBtn.onclick = () => {
     somBtn.blur();
     if (!alternarSom()) silenciar();
   };
+
+  // O navegador só libera o som da música depois do primeiro toque ou tecla
+  const destravarSom = () => musica.destravar();
+  window.addEventListener("pointerdown", destravarSom, true);
+  window.addEventListener("keydown", destravarSom, true);
 
   // ---------- Imagens (carregam enquanto ela está escolhendo o bicho) ----------
   const imagens = new Map();
@@ -285,6 +363,35 @@ function iniciarPasto(raiz) {
     return i && i.complete && i.naturalWidth ? i : null;
   };
 
+  // Onde fica o alto da cabeça em cada quadro da batida (para as estrelinhas da tontura girarem em
+  // cima dela): o ponto mais alto da metade da frente do desenho, medido uma vez por imagem
+  const cabecas = new Map();
+  function altoDaCabeca(src) {
+    if (cabecas.has(src)) return cabecas.get(src);
+    const figura = img(src);
+    if (!figura) return null;
+    let alto = { x: 0.72, y: 0.3 };
+    try {
+      const n = 96;
+      const c = document.createElement("canvas");
+      c.width = n;
+      c.height = n;
+      const cc = c.getContext("2d", { willReadFrequently: true });
+      cc.drawImage(figura, 0, 0, n, n);
+      const dados = cc.getImageData(0, 0, n, n).data;
+      procura: for (let y = 0; y < n; y++) {
+        for (let x = Math.floor(n * 0.5); x < n; x++) {
+          if (dados[(y * n + x) * 4 + 3] > 60) {
+            alto = { x: (x + 0.5) / n, y: y / n };
+            break procura;
+          }
+        }
+      }
+    } catch {}
+    cabecas.set(src, alto);
+    return alto;
+  }
+
   // ---------- Medidas da tela ----------
   let W = 0;
   let H = 0;
@@ -301,7 +408,7 @@ function iniciarPasto(raiz) {
     tela.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     s = Math.min(H / ALTURA_VISTA, W / LARGURA_VISTA);
-    // No celular em pé sobra céu: o chão sobe, e a corrida fica no meio da tela (o botão PULAR fica na terra)
+    // No celular em pé sobra céu: o chão sobe, e a corrida fica no meio da tela (os botões ficam na terra)
     chao = H - Math.max(H * 0.17, 92 * s, H - ALTURA_VISTA * s - 70);
     vistaL = W / s;
   }
@@ -318,7 +425,6 @@ function iniciarPasto(raiz) {
   let bicho = null;
   let slots = [];
   let tempo = 0;
-  let tropeco = 0;
   let pedidoDePulo = -1;
   let ultimoPulo = -10;
   let estrelas = 0;
@@ -327,7 +433,23 @@ function iniciarPasto(raiz) {
   let terminando = false;
   let particulas = [];
   let voando = []; // letras pegas voando até o quadradinho lá em cima
-  const teclas = { esquerda: false, direita: false };
+  let montinhos = []; // os cocôs que ficaram no pasto
+  let batida = -1; // segundos desde que bateu (-1 = não está batida)
+  let tremor = 0; // quanto falta da tremidinha da câmera
+  let inclinacao = 0; // correndo rápido, o bicho inclina para a frente
+  let poeira = 0; // acumula a poeirinha que sai dos cascos
+  let ultimoQuadro = 0; // para tocar o poc-poc quando o casco encosta no chão
+  // Parada: há quanto tempo, e o que ela está fazendo (pastando / cocô)
+  let parado = 0;
+  let pastaDesde = -1;
+  let pastaQuadro = -1;
+  let coco = -1; // segundos desde que começou o cocô (-1 = não está fazendo)
+  let cocoQuadro = -1;
+  let ultimoCoco = -99;
+  let aprendeuCorrer = false; // até ela segurar CORRER a primeira vez, o botão chama
+  const teclas = { direita: false };
+  const apertos = new Set(); // dedos (ou mouse) segurando CORRER agora
+  const segurandoCorrer = () => apertos.size > 0 || teclas.direita;
 
   // A fase fica num data-fase (e não numa classe) para não esbarrar nas classes de outros jogos
   function mudarFase(nova) {
@@ -340,7 +462,7 @@ function iniciarPasto(raiz) {
     palavraEl.innerHTML = "";
     palavraEl.classList.remove("completa");
     palavraEl.style.setProperty("--letras", animal.palavra.length); // palavra comprida: quadradinhos menores
-    slots =[...animal.palavra].map((letra, i) => {
+    slots = [...animal.palavra].map((letra, i) => {
       const el = document.createElement("span");
       el.className = "slot";
       const figura = document.createElement("img");
@@ -355,7 +477,7 @@ function iniciarPasto(raiz) {
 
   function escolher(id) {
     // O toque de "jogar" é o que deixa o navegador falar (no iPhone a voz só sai depois de um toque)
-    falar("Pega as letras! Toca para pular!");
+    falar(FALA_COMECO);
     if (!pronto) {
       querJogar = id;
       raiz.dataset.esperando = "sim";
@@ -369,8 +491,7 @@ function iniciarPasto(raiz) {
     delete raiz.dataset.esperando;
     animal = ANIMAIS_CORRIDA.find((a) => a.id === id);
     nivel = montarFase(animal.palavra);
-    bicho = { x: 0, h: 0, vy: 0, vx: VELOCIDADE * 0.5, noChao: true, pulou: false, ultimoChao: tempo, passo: 0, alpha: 1 };
-    tropeco = 0;
+    bicho = { x: 0, h: 0, vy: 0, vx: 0, noChao: true, pulou: false, ultimoChao: tempo, passo: 0, alpha: 1 };
     pedidoDePulo = -1;
     ultimoPulo = tempo;
     estrelas = 0;
@@ -379,12 +500,24 @@ function iniciarPasto(raiz) {
     terminando = false;
     particulas = [];
     voando = [];
+    montinhos = [];
+    batida = -1;
+    tremor = 0;
+    inclinacao = 0;
+    ultimoQuadro = 0;
+    ultimoCoco = -99;
+    pararDeComer();
+    apertos.clear();
+    teclas.direita = false;
     ultimaChamada = false;
     pularBtn.classList.remove("chamando");
+    aprendeuCorrer = false;
+    correrBtn.classList.add("chamando");
     montarPalavra();
     camX = bicho.x - vistaL * 0.3;
     raiz.style.setProperty("--cor", animal.corDestaque);
     mudarFase("jogando");
+    musica.tocar();
   }
 
   // ---------- Pulo (com "coyote time" e o toque guardado um tiquinho antes de cair) ----------
@@ -396,22 +529,36 @@ function iniciarPasto(raiz) {
 
   function tentarPular() {
     if (pedidoDePulo < 0 || tempo - pedidoDePulo > LEMBRA_PULO) return;
-    if (tropeco > TEMPO_TROPECO - 0.3) return; // logo no começo do tropeço ainda não pula
+    if (batida >= 0) return; // caída no chão não pula (logo levanta)
     const logoDepoisDeSair = !bicho.noChao && !bicho.pulou && tempo - bicho.ultimoChao <= COYOTE;
     if (!bicho.noChao && !logoDepoisDeSair) return;
     bicho.vy = IMPULSO;
+    bicho.vx = Math.max(bicho.vx, PULO_FRENTE);
     bicho.noChao = false;
     bicho.pulou = true;
     pedidoDePulo = -1;
     ultimoPulo = tempo;
-    efeito("pulo");
+    pararDeComer();
+    musica.efeito("pulo");
   }
 
-  // ---------- Tropeço: bate, mostra o tropeco.png, dá um passinho para trás e segue ----------
-  function tropecar(o) {
+  // ---------- Batida: para, cai de um jeito engraçado, fica tontinho e levanta ----------
+  // (Hoje só acontece nos obstáculos: todos os pulos têm a mesma altura, não existe queda forte.
+  // Se um dia tiver, é só chamar bater() quando ela aterrissar.)
+  function bater(o) {
+    batida = 0;
+    tremor = TREMOR;
+    bicho.vx = 0;
+    bicho.vy = 0;
+    bicho.h = 0;
+    bicho.noChao = true;
+    bicho.pulou = false;
+    pedidoDePulo = -1;
+    pararDeComer();
+    musica.efeito("bateu");
+    if (!o) return;
     o.passou = true;
     o.batida = tempo;
-    tropeco = TEMPO_TROPECO;
     efeito(o.som);
     const lama = o.tipo === "poca";
     for (let k = 0; k < 14; k++) {
@@ -424,6 +571,90 @@ function iniciarPasto(raiz) {
         vida: 0.9,
         giro: Math.random() * 6,
         cor: lama ? "#6d4c41" : "#e8b93c",
+      });
+    }
+  }
+
+  // ---------- Parada: respira, pasta e faz cocô ----------
+  function pararDeComer() {
+    parado = 0;
+    pastaDesde = -1;
+    pastaQuadro = -1;
+    coco = -1;
+    cocoQuadro = -1;
+  }
+
+  const montinhosNaTela = () => montinhos.filter((m) => X(m.x) > -60 && X(m.x) < W + 60).length;
+
+  function cuidarDaParada(dt, segurando) {
+    const quieta = bicho.noChao && batida < 0 && bicho.vx < 0.5 && !segurando;
+    if (!quieta) {
+      if (parado > 0 || coco >= 0) pararDeComer();
+      return;
+    }
+    parado += dt;
+
+    // Cocô: depois de um tempinho parada (e não muito seguido, nem montinho demais na tela)
+    if (coco < 0 && parado >= COCO_APOS && tempo - ultimoCoco >= COCO_ESPERA && montinhosNaTela() < MAX_MONTINHOS) {
+      coco = 0;
+      cocoQuadro = -1;
+      ultimoCoco = tempo;
+    }
+    if (coco >= 0) {
+      coco += dt;
+      const q = quadroDaSequencia(QUADROS_COCO, coco);
+      if (q !== cocoQuadro && q >= 0) {
+        cocoQuadro = q;
+        if (q === 1) musica.efeito("pum");
+        if (q === 2) soltarMontinho();
+      }
+      if (q < 0) {
+        coco = -1;
+        cocoQuadro = -1;
+        pastaDesde = tempo; // volta a pastar, abaixando a cabeça de novo
+        pastaQuadro = -1;
+      }
+      return;
+    }
+
+    if (parado >= RESPIRA) {
+      if (pastaDesde < 0) pastaDesde = tempo;
+      const e = tempo - pastaDesde;
+      const k = quadroDaSequencia(QUADROS_PASTA, (e - PASTA_ABAIXA) % CICLO_PASTA);
+      const q = e < PASTA_ABAIXA ? 0 : 1 + (k < 0 ? QUADROS_PASTA.length - 1 : k);
+      if (q !== pastaQuadro) {
+        pastaQuadro = q;
+        if (q === 1) soltarCapim(false);
+        if (q === 2) {
+          musica.efeito("mastigar");
+          soltarCapim(true);
+        }
+      }
+    }
+  }
+
+  // O montinho cai de trás do bicho e fica no pasto (quando ela voltar a correr, ele fica para trás)
+  function soltarMontinho() {
+    let x = bicho.x - 0.28 * TAMANHO_BICHO;
+    for (let k = 0; k < 6 && montinhos.some((m) => Math.abs(m.x - x) < 26); k++) x -= 30;
+    montinhos.push({ x, h: 52, vy: 0, pousou: -1 });
+    if (montinhos.length > 12) montinhos.shift();
+  }
+
+  // Pedacinhos de capim: quando ela arranca (saem do chão) e quando mastiga (caem da boca)
+  function soltarCapim(mastigando) {
+    const x = bicho.x + (mastigando ? 0.36 : 0.34) * TAMANHO_BICHO;
+    const y = mastigando ? 0.2 * TAMANHO_BICHO : 6;
+    for (let k = 0; k < (mastigando ? 3 : 5); k++) {
+      particulas.push({
+        tipo: "capim",
+        x: x + (Math.random() - 0.5) * 16,
+        y,
+        vx: (Math.random() - 0.3) * 70,
+        vy: mastigando ? 10 + Math.random() * 40 : 70 + Math.random() * 90,
+        vida: 0.7,
+        giro: Math.random() * 6,
+        cor: CORES_CAPIM[k % CORES_CAPIM.length],
       });
     }
   }
@@ -445,7 +676,7 @@ function iniciarPasto(raiz) {
       tam1: caixa.width * 1.9, // a letra ocupa ~47% da imagem: assim ela enche o quadradinho
       t: 0,
     });
-    efeito("letra");
+    musica.efeito("letra");
     falar(`Pegou a letra ${l.letra}!`);
   }
 
@@ -481,8 +712,10 @@ function iniciarPasto(raiz) {
     bicho.x = nivel.bandeira - 70;
     bicho.vx = 0;
     bicho.vy = 0;
+    inclinacao = 0;
     ultimaChamada = false;
     pularBtn.classList.remove("chamando");
+    correrBtn.classList.remove("chamando");
     efeito("festa");
     soltarConfete(nivel.bandeira, MASTRO, 70);
     // Se ainda faltar alguma letra, ela voa sozinha para o lugar: a palavra sempre fica completa
@@ -511,6 +744,8 @@ function iniciarPasto(raiz) {
 
   function mostrarFinal() {
     mudarFase("final");
+    musica.parar(); // a música para e entra a fanfarra
+    musica.efeito("fanfarra");
     estrelasEl.textContent = "★".repeat(estrelas) + "☆".repeat(3 - estrelas);
     felizEl.src = animal.sprites.feliz;
     palavraFinal.innerHTML = "";
@@ -546,12 +781,13 @@ function iniciarPasto(raiz) {
       silabas.forEach((sl) => sl.el.classList.remove("acesa"));
       lista.forEach((el) => el.classList.add("acesa"));
     };
-    // Uma sílaba de cada vez (a voz fala), depois a palavra inteira e o som do bicho
+    // Depois da fanfarra, uma sílaba de cada vez (a voz fala), depois a palavra inteira e o som do bicho
+    const COMECO_SILABAS = 1100;
     silabas.forEach((sl, k) => {
       depois(() => {
         acender([sl.el, ...sl.letras]);
         falar(sl.texto.toLowerCase());
-      }, 800 + k * 1100);
+      }, COMECO_SILABAS + k * 1100);
     });
     depois(() => {
       acender([...letrasEl, ...silabas.map((sl) => sl.el)]);
@@ -559,13 +795,15 @@ function iniciarPasto(raiz) {
         if (!tocou) falar(`${animal.nome}!`);
         depois(() => tocarPrimeira(animal.audioSom, 0.8, () => {}), tocou ? 200 : 1300);
       });
-    }, 800 + silabas.length * 1100 + 200);
+    }, COMECO_SILABAS + silabas.length * 1100 + 200);
   }
 
   function mostrarEscolha() {
     silenciar();
+    musica.parar();
     particulas = [];
     voando = [];
+    montinhos = [];
     palavraEl.innerHTML = "";
     mudarFase("escolhendo");
   }
@@ -590,6 +828,9 @@ function iniciarPasto(raiz) {
 
   // ---------- Atualização ----------
   let ultimaChamada = false;
+  let velMostrada = -1;
+  let ritmoMostrado = "";
+  let segurandoMostrado = false;
 
   function atualizar(dt) {
     tempo += dt;
@@ -616,10 +857,18 @@ function iniciarPasto(raiz) {
       }
     }
     if (fase === "jogando" || fase === "bandeira" || fase === "celeiro") seguirComACamera(dt);
+    tremor = Math.max(0, tremor - dt);
 
     particulas.forEach((p) => {
       p.vida -= dt;
-      p.vy -= (p.tipo === "confete" ? 260 : 900) * dt;
+      if (p.tipo === "poeira") {
+        // a poeirinha sobe devagar, espalha e some
+        p.vx *= 1 - dt * 3;
+        p.vy *= 1 - dt * 2;
+        p.tam += 22 * dt;
+      } else {
+        p.vy -= (p.tipo === "confete" ? 260 : p.tipo === "capim" ? 520 : 900) * dt;
+      }
       if (p.tipo === "confete") {
         p.vx *= 1 - dt * 0.8;
         p.vy = Math.max(p.vy, -120); // cai devagar, balançando
@@ -630,6 +879,18 @@ function iniciarPasto(raiz) {
     });
     particulas = particulas.filter((p) => p.vida > 0 && p.y > -20);
 
+    // Os montinhos que estão caindo
+    montinhos.forEach((m) => {
+      if (m.pousou >= 0) return;
+      m.vy -= GRAVIDADE * dt;
+      m.h += m.vy * dt;
+      if (m.h <= 0) {
+        m.h = 0;
+        m.pousou = tempo;
+        musica.efeito("plop");
+      }
+    });
+
     voando.forEach((v) => {
       v.t += dt / 0.55;
       if (v.t >= 1 && !v.chegou) {
@@ -638,16 +899,65 @@ function iniciarPasto(raiz) {
       }
     });
     voando = voando.filter((v) => v.t < 1);
+
+    atualizarBotoes();
+
+    // Música: o andamento acompanha o bicho e ela abaixa quando alguém fala
+    const andando = bicho && (fase === "jogando" || fase === "celeiro") ? Math.abs(bicho.vx) : 0;
+    musica.ritmo(bpmDaVelocidade(andando));
+    musica.abaixar(falandoAgora());
+    musica.atualizar();
+  }
+
+  // O velocímetro em volta do CORRER, a cor dele (andando/trotando/correndo) e o botão afundado
+  function atualizarBotoes() {
+    const v = fase === "jogando" && bicho ? limitar(bicho.vx / VEL_MAX, 0, 1) : 0;
+    if (Math.abs(v - velMostrada) > 0.004) {
+      velMostrada = v;
+      correrBtn.style.setProperty("--vel", v.toFixed(3));
+    }
+    const vx = v * VEL_MAX;
+    const ritmo = vx < 3 ? "parado" : vx < VEL_TROTE - 25 ? "anda" : vx < 205 ? "trota" : "corre";
+    if (ritmo !== ritmoMostrado) {
+      ritmoMostrado = ritmo;
+      correrBtn.dataset.ritmo = ritmo;
+    }
+    const segurando = fase === "jogando" && segurandoCorrer();
+    if (segurando !== segurandoMostrado) {
+      segurandoMostrado = segurando;
+      correrBtn.classList.toggle("segurando", segurando);
+    }
+  }
+
+  // Os 8 quadros da caminhada andam junto com a velocidade (quanto mais rápido, mais quadros por
+  // segundo) e o casco faz "poc" quando encosta no chão (quadros 0 e 4)
+  function avancarPasso(dt) {
+    bicho.passo += dt * QPS_TROTE * (bicho.vx / VEL_TROTE);
+    const q = Math.floor(bicho.passo);
+    if (q !== ultimoQuadro) {
+      ultimoQuadro = q;
+      const f = q % 8;
+      if (f === 0 || f === 4) musica.passo(f === 0 ? 0 : 1, limitar(0.45 + bicho.vx / VEL_MAX / 1.8, 0.45, 1));
+    }
   }
 
   function correr(dt) {
-    let alvo = teclas.esquerda ? DEVAGAR : teclas.direita ? DEPRESSA : VELOCIDADE;
-    if (!bicho.noChao) alvo *= NO_AR;
-    if (tropeco > 0) {
-      tropeco = Math.max(0, tropeco - dt);
-      bicho.vx = tropeco > TEMPO_TROPECO - RECUO ? -80 : 0;
-    } else {
-      bicho.vx += (alvo - bicho.vx) * Math.min(1, dt * 4);
+    const segurando = segurandoCorrer();
+    if (segurando && !aprendeuCorrer) {
+      aprendeuCorrer = true;
+      correrBtn.classList.remove("chamando");
+    }
+
+    // Velocidade: segurando sobe em rampa; soltou, vai parando (no ar não freia)
+    if (batida >= 0) {
+      batida += dt;
+      if (batida < 0.22) bicho.x -= 75 * (1 - batida / 0.22) * dt; // escorrega um tiquinho para trás
+      bicho.vx = 0;
+      if (batida >= DURA_BATEU) batida = -1; // levantou: pronta para correr de novo
+    } else if (segurando) {
+      bicho.vx = Math.min(VEL_MAX, bicho.vx + acelerar(bicho.vx) * dt);
+    } else if (bicho.noChao) {
+      bicho.vx = Math.max(0, bicho.vx - frear(bicho.vx) * dt);
     }
     bicho.x += bicho.vx * dt;
 
@@ -665,8 +975,29 @@ function iniciarPasto(raiz) {
     if (bicho.noChao) bicho.ultimoChao = tempo;
     tentarPular();
 
-    // Caminhada: os 8 quadros andam junto com a velocidade
-    if (bicho.noChao && bicho.vx > 5) bicho.passo += dt * QPS_ANDANDO * (bicho.vx / VELOCIDADE);
+    if (bicho.noChao && bicho.vx > 3) avancarPasso(dt);
+
+    // Correndo no máximo: inclina para a frente e solta poeirinha dos cascos de trás
+    const rapido = limitar((bicho.vx - 200) / (VEL_MAX - 200), 0, 1);
+    inclinacao += ((bicho.noChao ? rapido * INCLINA_MAX : 0) - inclinacao) * Math.min(1, dt * 6);
+    if (bicho.noChao && bicho.vx > 185) {
+      poeira += dt * (bicho.vx - 170) * 0.14;
+      for (; poeira >= 1; poeira--) {
+        particulas.push({
+          tipo: "poeira",
+          x: bicho.x - 0.2 * TAMANHO_BICHO + (Math.random() - 0.5) * 24,
+          y: 3 + Math.random() * 6,
+          vx: -30 - Math.random() * 50,
+          vy: 25 + Math.random() * 35,
+          vida: 0.55,
+          tam: 6 + Math.random() * 4,
+          giro: 0,
+          cor: "rgba(190, 150, 105, 0.95)",
+        });
+      }
+    }
+
+    cuidarDaParada(dt, segurando);
 
     // Obstáculos: a área que bate é menor que o desenho e só conta se ele estiver baixinho
     // (passando raspando por cima, conta como passou: é para ser fácil)
@@ -680,7 +1011,7 @@ function iniciarPasto(raiz) {
         continue;
       }
       if (Math.abs(dx) < alcance && bicho.h < Math.max(3, o.altura * 0.5)) {
-        tropecar(o);
+        bater(o);
         break;
       }
     }
@@ -704,9 +1035,9 @@ function iniciarPasto(raiz) {
       return;
     }
 
-    // O botão PULAR chama quando vem um obstáculo e ela ainda não pulou
+    // O botão PULAR chama quando ela está andando, vem um obstáculo e ela ainda não pulou
     const proximo = nivel.obstaculos.find((o) => !o.passou && o.x > bicho.x);
-    const chamar = !!proximo && proximo.x - bicho.x < 320 && tempo - ultimoPulo > 1.5;
+    const chamar = !!proximo && proximo.x - bicho.x < 320 && tempo - ultimoPulo > 1.5 && bicho.vx > 20 && batida < 0;
     if (chamar !== ultimaChamada) {
       ultimaChamada = chamar;
       pularBtn.classList.toggle("chamando", chamar);
@@ -717,7 +1048,7 @@ function iniciarPasto(raiz) {
     bicho.vx = 135;
     bicho.x += bicho.vx * dt;
     bicho.h = 0;
-    bicho.passo += dt * QPS_ANDANDO * (bicho.vx / VELOCIDADE);
+    avancarPasso(dt);
     const porta = nivel.celeiro + PORTA * CELEIRO;
     bicho.alpha = limitar(1 - (bicho.x - (porta - 40)) / 90, 0, 1); // vai sumindo pela porta
     if (bicho.alpha === 0 && !terminando) {
@@ -727,14 +1058,23 @@ function iniciarPasto(raiz) {
   }
 
   function seguirComACamera(dt) {
-    const fim = Math.max(-60, nivel.fim - vistaL);
-    const alvo = limitar(bicho.x - vistaL * 0.3, -60, fim);
+    // O bicho fica a 30% da tela desde o começo (parado no começo, ele não pode ficar atrás do CORRER)
+    const fim = Math.max(-vistaL, nivel.fim - vistaL);
+    const alvo = limitar(bicho.x - vistaL * 0.3, -vistaL, fim);
     camX += (alvo - camX) * Math.min(1, dt * 5);
   }
 
   // ---------- Desenho ----------
   function desenhar() {
     ctx.clearRect(0, 0, W, H);
+    // Tremidinha da batida: mexe a câmera e o chão um pouquinho (sem abrir buraco nas bordas)
+    const camSalva = camX;
+    const chaoSalvo = chao;
+    if (tremor > 0) {
+      const forca = (tremor / TREMOR) * 7;
+      camX += ((Math.random() * 2 - 1) * forca) / s;
+      chao += (Math.random() * 2 - 1) * forca * 0.6;
+    }
     desenharCeu();
     desenharNuvens();
     desenharMorro(0.2, 150, 50, 0.004, "#bfe3a8");
@@ -745,11 +1085,15 @@ function iniciarPasto(raiz) {
       desenharCeleiro();
       desenharMastro();
       nivel.obstaculos.forEach(desenharObstaculo);
+      desenharMontinhos();
       nivel.letras.forEach(desenharLetra);
+      desenharParticulas((p) => p.tipo === "poeira");
       if (fase !== "final") desenharBicho();
       desenharEstrelasDoMastro();
     }
-    desenharParticulas();
+    desenharParticulas((p) => p.tipo !== "poeira");
+    camX = camSalva;
+    chao = chaoSalvo;
     desenharVoando();
   }
 
@@ -985,6 +1329,27 @@ function iniciarPasto(raiz) {
     ctx.restore();
   }
 
+  // Os montinhos de cocô: mesma escala do bicho (vezes cocoItemEscala), apoiados no chão;
+  // quando caem, dão uma amassadinha
+  function desenharMontinhos() {
+    if (!montinhos.length || !animal.sprites || !animal.sprites.cocoItem) return;
+    const figura = img(animal.sprites.cocoItem);
+    if (!figura) return;
+    const fator = (TAMANHO_BICHO / animal.tamanhoSprite) * (animal.cocoItemEscala || 1) * s;
+    const D = (animal.cocoItemTamanho || 128) * fator;
+    const pad = (animal.cocoItemPadPx || 13) * fator;
+    montinhos.forEach((m) => {
+      const px = X(m.x);
+      if (px < -D || px > W + D) return;
+      const amasso = m.pousou >= 0 ? Math.max(0, 1 - (tempo - m.pousou) / 0.3) : 0;
+      ctx.save();
+      ctx.translate(px, Y(m.h));
+      ctx.scale(1 + 0.22 * amasso, 1 - 0.22 * amasso);
+      ctx.drawImage(figura, -D / 2, -D + pad, D, D);
+      ctx.restore();
+    });
+  }
+
   function desenharLetra(l) {
     if (l.pega) return;
     const px = X(l.x);
@@ -1005,6 +1370,9 @@ function iniciarPasto(raiz) {
     if (figura) ctx.drawImage(figura, px - tam / 2, cy - tam / 2, tam, tam);
   }
 
+  // Quadro de uma lista de sprites (com reserva, para bichos que ainda não têm essa animação)
+  const quadroDe = (lista, i, reserva) => (lista && lista.length ? lista[limitar(i, 0, lista.length - 1)] : reserva);
+
   function desenharBicho() {
     const sp = animal.sprites;
     const D = TAMANHO_BICHO * s;
@@ -1019,31 +1387,70 @@ function iniciarPasto(raiz) {
     ctx.ellipse(cx + 0.03 * D, chao + 1 * s, 0.34 * D * (1 - 0.45 * k), 0.055 * D * (1 - 0.45 * k), 0, 0, Math.PI * 2);
     ctx.fill();
 
+    const jogando = fase === "jogando";
+    const noAr = !bicho.noChao && bicho.h > 0.5;
     let src;
     let lift = 0;
-    if (fase === "jogando" && tropeco > 0) src = sp.tropeco;
-    else if (!bicho.noChao && bicho.h > 0.5) {
+    let angulo = 0;
+    let escalaY = 1;
+    if (jogando && batida >= 0) src = quadroDe(sp.bateu, quadroDaSequencia(QUADROS_BATEU, batida), sp.tropeco);
+    else if (noAr || (fase === "bandeira" && bicho.h > 0.5)) {
       src = sp.jump;
       // No jump.png os cascos já estão jumpLiftPx acima da linha do chão: desconta, para não dar tranco
       lift = (animal.jumpLiftPx / animal.tamanhoSprite) * D;
-    } else if (fase === "bandeira" || bicho.vx < 5) src = sp.idle;
-    else src = sp.walk[Math.floor(bicho.passo) % sp.walk.length];
-    if (fase === "bandeira" && bicho.h > 0.5) {
-      src = sp.jump;
-      lift = (animal.jumpLiftPx / animal.tamanhoSprite) * D;
+    } else if (jogando && coco >= 0 && cocoQuadro >= 0) src = quadroDe(sp.coco, cocoQuadro, sp.idle);
+    else if (jogando && pastaQuadro >= 0) src = quadroDe(sp.pasta, pastaQuadro, sp.idle);
+    else if (fase === "bandeira" || bicho.vx < 3) {
+      src = sp.idle;
+      escalaY = 1 + 0.014 * Math.sin(tempo * 2.4); // respirando
+    } else {
+      src = sp.walk[Math.floor(bicho.passo) % sp.walk.length];
+      angulo = inclinacao;
     }
     const figura = img(src);
-    if (figura) ctx.drawImage(figura, cx - D / 2, base - D + pad + lift, D, D);
+    if (figura) {
+      // Gira e "respira" em volta do ponto entre os cascos, para não sair do chão
+      ctx.save();
+      ctx.translate(cx, base);
+      if (angulo) ctx.rotate(angulo);
+      if (escalaY !== 1) ctx.scale(1, escalaY);
+      ctx.drawImage(figura, -D / 2, -D + pad + lift, D, D);
+      ctx.restore();
+    }
+    if (jogando && batida >= 0) desenharTontura(src, cx, base, D, pad);
     ctx.globalAlpha = 1;
   }
 
-  function desenharParticulas() {
+  // Estrelinhas girando em cima da cabeça depois da batida
+  function desenharTontura(src, cx, base, D, pad) {
+    const alto = altoDaCabeca(src);
+    if (!alto) return;
+    const hx = cx - D / 2 + alto.x * D;
+    const hy = base - D + pad + alto.y * D - 14 * s;
+    const aparece = limitar(batida / 0.12, 0, 1) * limitar((DURA_BATEU - batida) / 0.2, 0, 1);
+    if (aparece <= 0) return;
+    for (let k = 0; k < 3; k++) {
+      const a = tempo * 6 + (k * Math.PI * 2) / 3;
+      const frente = Math.sin(a);
+      estrela(hx + Math.cos(a) * 26 * s, hy + frente * 8 * s, (7 + 2 * frente) * s * aparece, true);
+    }
+  }
+
+  function desenharParticulas(quais) {
     particulas.forEach((p) => {
+      if (!quais(p)) return;
       const px = X(p.x);
       const py = Y(p.y);
       if (px < -20 || px > W + 20 || py > H + 20) return;
-      ctx.globalAlpha = limitar(p.vida * 2, 0, 1);
       ctx.fillStyle = p.cor;
+      if (p.tipo === "poeira") {
+        ctx.globalAlpha = limitar(p.vida / 0.55, 0, 1) * 0.8;
+        ctx.beginPath();
+        ctx.arc(px, py, p.tam * s, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
+      ctx.globalAlpha = limitar(p.vida * 2, 0, 1);
       if (p.tipo === "lama") {
         ctx.beginPath();
         ctx.arc(px, py, 5 * s, 0, Math.PI * 2);
@@ -1053,6 +1460,7 @@ function iniciarPasto(raiz) {
         ctx.translate(px, py);
         ctx.rotate(p.giro);
         if (p.tipo === "palha") ctx.fillRect(-9 * s, -1.5 * s, 18 * s, 3 * s);
+        else if (p.tipo === "capim") ctx.fillRect(-5 * s, -1.3 * s, 10 * s, 2.6 * s);
         else ctx.fillRect(-6 * s, -3.5 * s * Math.abs(Math.cos(p.giro)) - 1, 12 * s, 7 * s * Math.abs(Math.cos(p.giro)) + 2);
         ctx.restore();
       }
@@ -1085,26 +1493,50 @@ function iniciarPasto(raiz) {
   quadro = requestAnimationFrame(animar);
 
   // ---------- Controles ----------
+  // CORRER: segurar (→ ou D no teclado). PULAR: tocar (espaço, ↑ ou W).
   function teclaDesceu(e) {
     if (fase !== "jogando") return;
     if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
       e.preventDefault();
       if (!e.repeat) pedirPulo();
-    } else if (e.code === "ArrowLeft") teclas.esquerda = true;
-    else if (e.code === "ArrowRight") teclas.direita = true;
+    } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+      e.preventDefault();
+      teclas.direita = true;
+    }
   }
   function teclaSubiu(e) {
-    if (e.code === "ArrowLeft") teclas.esquerda = false;
-    else if (e.code === "ArrowRight") teclas.direita = false;
+    if (e.code === "ArrowRight" || e.code === "KeyD") teclas.direita = false;
+  }
+  // Saiu da janela (ou trocou de aba) segurando: solta tudo, para o bicho não sair correndo sozinho
+  function soltarTudo() {
+    apertos.clear();
+    teclas.direita = false;
   }
   window.addEventListener("keydown", teclaDesceu);
   window.addEventListener("keyup", teclaSubiu);
+  window.addEventListener("blur", soltarTudo);
 
-  tela.onpointerdown = (e) => {
+  const semMenu = (e) => e.preventDefault(); // segurar o dedo não abre menu nem seleciona texto
+  correrBtn.onpointerdown = (e) => {
+    e.preventDefault();
+    if (fase !== "jogando") return;
+    apertos.add(e.pointerId);
+  };
+  const soltarCorrer = (e) => apertos.delete(e.pointerId);
+  correrBtn.onpointerup = soltarCorrer;
+  correrBtn.onpointerleave = soltarCorrer;
+  correrBtn.onpointercancel = soltarCorrer;
+  correrBtn.oncontextmenu = semMenu;
+  // Se o botão sumir com o dedo em cima (chegou no mastro), o soltar chega aqui
+  window.addEventListener("pointerup", soltarCorrer);
+  window.addEventListener("pointercancel", soltarCorrer);
+
+  pularBtn.onpointerdown = (e) => {
     e.preventDefault();
     pedirPulo();
   };
-  pularBtn.onpointerdown = (e) => {
+  pularBtn.oncontextmenu = semMenu;
+  tela.onpointerdown = (e) => {
     e.preventDefault();
     pedirPulo();
   };
@@ -1117,7 +1549,7 @@ function iniciarPasto(raiz) {
   deNovoBtn.onclick = () => {
     deNovoBtn.blur();
     silenciar();
-    falar("Pega as letras! Toca para pular!");
+    falar(FALA_COMECO);
     comecar(animal.id);
   };
   voltarBtn.onclick = () => {
@@ -1128,23 +1560,38 @@ function iniciarPasto(raiz) {
   document.body.classList.add("luvinha"); // o mouse vira a luvinha, igual nos outros jogos
   falar("Corrida no pasto! Escolhe um bichinho!");
 
-  // Limpeza: para som, voz, animação e timers e deixa tudo como estava
+  // Limpeza: para som, música, voz, animação e timers e deixa tudo como estava
   return () => {
     vivo = false;
     silenciar();
+    musica.destruir();
     pararDeOuvir();
     cancelAnimationFrame(quadro);
     timers.forEach(clearTimeout);
     window.removeEventListener("resize", medir);
     window.removeEventListener("keydown", teclaDesceu);
     window.removeEventListener("keyup", teclaSubiu);
+    window.removeEventListener("blur", soltarTudo);
+    window.removeEventListener("pointerup", soltarCorrer);
+    window.removeEventListener("pointercancel", soltarCorrer);
+    window.removeEventListener("pointerdown", destravarSom, true);
+    window.removeEventListener("keydown", destravarSom, true);
     tela.onpointerdown = null;
     pularBtn.onpointerdown = null;
+    pularBtn.oncontextmenu = null;
+    correrBtn.onpointerdown = null;
+    correrBtn.onpointerup = null;
+    correrBtn.onpointerleave = null;
+    correrBtn.onpointercancel = null;
+    correrBtn.oncontextmenu = null;
     somBtn.onclick = null;
     deNovoBtn.onclick = null;
     voltarBtn.onclick = null;
     cartoes.forEach((c) => (c.onclick = null));
     pularBtn.classList.remove("chamando");
+    correrBtn.classList.remove("chamando", "segurando");
+    correrBtn.style.removeProperty("--vel");
+    delete correrBtn.dataset.ritmo;
     palavraEl.innerHTML = "";
     palavraFinal.innerHTML = "";
     silabasEl.innerHTML = "";

@@ -1,8 +1,8 @@
 // Música da "Corrida no pasto", feita na hora com Web Audio (sem MP3): uma musiquinha alegre de
 // fazendinha num "xilofone", com baixo de marimba. O andamento acompanha a vaca: parada ou
 // pastando fica calminha (~82 BPM) e, quanto mais ela corre, mais rápida fica (até ~192 BPM).
-// Daqui também saem os passinhos (poc-poc) e os efeitos do jogo (pulo, letra, batida, mastigada,
-// pum, plop e a fanfarra da festa), no mesmo tom da música.
+// Daqui também saem os passinhos (poc-poc) e os efeitos do jogo (pulo, mola, letra, batida,
+// mastigada, pum, plop e a fanfarra da festa), no mesmo tom da música.
 //
 // O navegador só deixa tocar som depois de um toque: o jogo chama `destravar()` no primeiro toque
 // ou tecla. A música não tem relógio próprio: o jogo chama `atualizar()` a cada quadro e ela agenda
@@ -74,7 +74,8 @@ export function criarMusica() {
       for (let i = 0; i < dados.length; i++) dados[i] = Math.random() * 2 - 1;
       if (tocando) musica.gain.value = abaixada ? VOL_ABAIXADA : VOL_MUSICA;
     }
-    if (ac.state === "suspended") ac.resume().catch(() => {});
+    // "suspended" (ainda sem toque) ou, no iPhone, "interrupted" (chegou uma ligação, trocou de app)
+    if (ac.state !== "running" && ac.state !== "closed") ac.resume().catch(() => {});
   }
 
   const pronto = () => !!ac && ac.state === "running" && ligado;
@@ -198,12 +199,50 @@ export function criarMusica() {
     }
   }
 
+  // Um pedaço do pum: um zumbido (de `f0` até `f1`) que treme depressa, como bochecha soprando
+  function prrt(t, dur, f0, f1, vol) {
+    const o = ac.createOscillator();
+    o.type = "sawtooth";
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.linearRampToValueAtTime(f1, t + dur);
+    const boca = ac.createBiquadFilter(); // deixa passar só o meio: é o que o celular consegue tocar
+    boca.type = "bandpass";
+    boca.frequency.setValueAtTime(620, t);
+    boca.frequency.linearRampToValueAtTime(620 * (f1 / f0), t + dur);
+    boca.Q.value = 0.9;
+    const envelope = ac.createGain();
+    envelope.gain.setValueAtTime(0.0001, t);
+    envelope.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    envelope.gain.setValueAtTime(vol, t + dur * 0.7);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const tremido = ac.createGain();
+    tremido.gain.value = 0.62;
+    const lfo = ac.createOscillator();
+    lfo.type = "square";
+    lfo.frequency.setValueAtTime(34, t);
+    lfo.frequency.linearRampToValueAtTime(24, t + dur);
+    const quanto = ac.createGain();
+    quanto.gain.value = 0.38;
+    lfo.connect(quanto).connect(tremido.gain);
+    o.connect(boca).connect(envelope).connect(tremido).connect(efeitos);
+    o.start(t);
+    lfo.start(t);
+    o.stop(t + dur + 0.03);
+    lfo.stop(t + dur + 0.03);
+  }
+
   // ---------- Efeitos do jogo ----------
   const EFEITOS = {
     // "Boing" subindo
     pulo(t) {
       tom(t, 290, { vol: 0.3, dur: 0.3, ate: 880 });
       tom(t, 145, { tipo: "triangle", vol: 0.1, dur: 0.22, ate: 440 });
+    },
+    // "Bóóóing" da flor pula-pula: sobe mais que o pulo e fica balançando no fim, como uma mola
+    mola(t) {
+      tom(t, 180, { vol: 0.34, dur: 0.42, ate: 1150 });
+      tom(t, 90, { tipo: "triangle", vol: 0.14, dur: 0.3, ate: 520 });
+      [0, 1, 2].forEach((k) => tom(t + 0.3 + k * 0.09, 900 - k * 130, { vol: 0.13 - k * 0.035, dur: 0.1, ate: 1100 - k * 130 }));
     },
     // Arpejo brilhante de acerto
     letra(t) {
@@ -223,37 +262,18 @@ export function criarMusica() {
         tom(t + d, 170, { vol: 0.08, dur: 0.06, ate: 95 });
       });
     },
-    // Pum: um "trombone" grave tremido
+    // Pum: três "prrrt" seguidos, o último mais comprido e subindo no fim (é a parte engraçada).
+    // O corpo do som fica entre 500 e 1200 Hz: mais grave que isso a caixinha do celular não toca
     pum(t) {
-      const o = ac.createOscillator();
-      o.type = "sawtooth";
-      o.frequency.setValueAtTime(118, t);
-      o.frequency.exponentialRampToValueAtTime(64, t + 0.34);
-      const f = ac.createBiquadFilter();
-      f.type = "lowpass";
-      f.frequency.value = 480;
-      const envelope = ac.createGain();
-      envelope.gain.setValueAtTime(0.0001, t);
-      envelope.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
-      envelope.gain.setValueAtTime(0.3, t + 0.24);
-      envelope.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
-      const tremido = ac.createGain();
-      tremido.gain.value = 0.6;
-      const lfo = ac.createOscillator();
-      lfo.frequency.value = 26;
-      const quanto = ac.createGain();
-      quanto.gain.value = 0.4;
-      lfo.connect(quanto).connect(tremido.gain);
-      o.connect(f).connect(envelope).connect(tremido).connect(efeitos);
-      o.start(t);
-      lfo.start(t);
-      o.stop(t + 0.42);
-      lfo.stop(t + 0.42);
+      prrt(t, 0.2, 150, 118, 0.5);
+      prrt(t + 0.26, 0.14, 165, 135, 0.45);
+      prrt(t + 0.46, 0.46, 128, 210, 0.6);
     },
-    // Plop do montinho caindo no chão
+    // Plop do montinho caindo no chão: uma gota gordinha e um "plaf" molhado
     plop(t) {
-      tom(t, 880, { vol: 0.32, dur: 0.14, ate: 150 });
-      tom(t + 0.01, 440, { tipo: "triangle", vol: 0.1, dur: 0.1, ate: 120 });
+      tom(t, 1150, { vol: 0.5, dur: 0.16, ate: 260 });
+      tom(t + 0.01, 560, { tipo: "triangle", vol: 0.24, dur: 0.13, ate: 170 });
+      ruido(t + 0.05, { vol: 0.3, dur: 0.09, corte: 1100, q: 0.7 });
     },
     // Fanfarra curtinha da festa
     fanfarra(t) {

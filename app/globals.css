@@ -4360,6 +4360,187 @@ body.luvinha .monstrinho .trocar-monstro {
   opacity: 0.6;
 }
 
+/* ---- Mapa das fases: cada cartão é uma janelinha para o cenário da fase ---- */
+.corrida-pasto .pasto-mapa {
+  --lado: min(13rem, 21vw, 60vh);
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: none;
+  grid-template-columns: repeat(4, var(--lado));
+  gap: min(1.6rem, 2.5vw);
+  align-content: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.corrida-pasto[data-fase="mapa"] .pasto-mapa {
+  display: grid;
+}
+
+.corrida-pasto .pasto-fase {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: var(--lado);
+  height: calc(var(--lado) * 1.22);
+  padding: calc(var(--lado) * 0.08) 0 calc(var(--lado) * 0.04);
+  background: linear-gradient(var(--ceu-1), var(--ceu-2) 68%, var(--grama) 68%, var(--grama) 76%, var(--terra) 76%);
+  border: 6px solid white;
+  border-radius: 1.8rem;
+  box-shadow: 0 8px 0 rgba(51, 105, 30, 0.55), 0 14px 22px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+}
+
+.corrida-pasto .pasto-fase * {
+  pointer-events: none;
+}
+
+.corrida-pasto .pasto-fase:active {
+  transform: translateY(6px);
+  box-shadow: 0 2px 0 rgba(51, 105, 30, 0.55);
+}
+
+.corrida-pasto .pasto-fase .numero {
+  position: absolute;
+  top: calc(var(--lado) * -0.1);
+  left: calc(var(--lado) * -0.08);
+  width: 1.5em;
+  height: 1.5em;
+  font: bold calc(var(--lado) * 0.2) / 1.5em Arial, Helvetica, sans-serif;
+  color: white;
+  text-align: center;
+  background: #fb8c00;
+  border-radius: 50%;
+  box-shadow: 0 3px 0 #e65100;
+}
+
+.corrida-pasto .pasto-fase .figura {
+  width: calc(var(--lado) * 0.78);
+  height: calc(var(--lado) * 0.78);
+  font-size: calc(var(--lado) * 0.54);
+  line-height: calc(var(--lado) * 0.78);
+  text-align: center;
+  object-fit: contain;
+}
+
+.corrida-pasto .pasto-fase .estrelinhas {
+  font-size: calc(var(--lado) * 0.2);
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: #ffd54f;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* Uma bandeirinha para cada nível já feito; as que faltam ficam apagadinhas */
+.corrida-pasto .pasto-fase .bandeirinhas {
+  display: flex;
+  gap: 0.15em;
+  font-size: calc(var(--lado) * 0.17);
+  line-height: 1.15;
+}
+
+.corrida-pasto .pasto-fase .bandeirinhas span {
+  filter: grayscale(1) brightness(1.7);
+  opacity: 0.55;
+}
+
+.corrida-pasto .pasto-fase .bandeirinhas span.feita {
+  filter: none;
+  opacity: 1;
+}
+
+/* ---- Os 3 níveis da fase: quanto mais ventinho, mais depressa a vaca corre ---- */
+.corrida-pasto .pasto-niveis {
+  --lado: min(13rem, 19vw, 50vh);
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: none;
+  grid-template-columns: repeat(3, auto);
+  gap: min(1.8rem, 3vw);
+  align-content: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.corrida-pasto[data-fase="niveis"] .pasto-niveis {
+  display: grid;
+}
+
+.corrida-pasto .pasto-nivel {
+  width: calc(var(--lado) * 1.25);
+  height: calc(var(--lado) * 1.15);
+  padding-top: calc(var(--lado) * 0.03);
+}
+
+.corrida-pasto .pasto-nivel .ventinho {
+  position: absolute;
+  top: calc(var(--lado) * 0.07);
+  left: calc(var(--lado) * 0.06);
+  z-index: 1;
+  font-size: calc(var(--lado) * 0.25);
+  letter-spacing: -0.12em;
+  line-height: 1;
+}
+
+.corrida-pasto .pasto-nivel .figura {
+  width: calc(var(--lado) * 0.86);
+  height: calc(var(--lado) * 0.86);
+}
+
+.corrida-pasto .pasto-volta-mapa {
+  grid-column: 1 / -1;
+  justify-self: center;
+  padding: 0.25em 0.9em;
+  font-size: min(2rem, 8vh);
+  line-height: 1.2;
+  background: white;
+  border: 4px solid #b0bec5;
+  border-radius: 1.4rem;
+  box-shadow: 0 5px 0 #b0bec5;
+  cursor: pointer;
+}
+
+.corrida-pasto .pasto-volta-mapa:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+/* A próxima fase que falta fazer fica chamando ela */
+.corrida-pasto .pasto-fase.chamando {
+  border-color: #ffca28;
+  animation: pasto-chamar-fase 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes pasto-chamar-fase {
+  to {
+    transform: scale(1.07);
+  }
+}
+
+/* Em pé: 2 em cima e 2 embaixo */
+@media (orientation: portrait) {
+  .corrida-pasto .pasto-mapa {
+    --lado: min(17rem, 39vw, 30vh);
+    grid-template-columns: repeat(2, var(--lado));
+    gap: min(2.2rem, 7vw);
+  }
+
+  /* Os níveis ficam um embaixo do outro */
+  .corrida-pasto .pasto-niveis {
+    --lado: min(15rem, 46vw, 19vh);
+    grid-template-columns: auto;
+    gap: min(1.6rem, 2.6vh);
+  }
+
+  .corrida-pasto .pasto-nivel {
+    width: calc(var(--lado) * 1.5);
+  }
+}
+
 /* ---- Festa final ---- */
 .corrida-pasto .pasto-final {
   position: absolute;
@@ -4400,8 +4581,32 @@ body.luvinha .monstrinho .trocar-monstro {
   text-shadow: 0 3px 0 #ff8f00;
 }
 
+/* O bicho e, do lado, o que a palavra quer dizer (a flor, o sol ou a lua) */
+.corrida-pasto .pasto-quem {
+  position: relative;
+}
+
+.corrida-pasto .pasto-figura-final {
+  position: absolute;
+  right: -27%;
+  top: -10%;
+  font-size: min(5.5rem, 10vh, 18vw);
+  line-height: 1;
+  animation: pasto-figura 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes pasto-figura {
+  from {
+    transform: rotate(-8deg) scale(0.94);
+  }
+  to {
+    transform: rotate(8deg) scale(1.08);
+  }
+}
+
 /* O bicho feliz dá pulinhos */
 .corrida-pasto .pasto-feliz {
+  display: block;
   width: min(17rem, 30vh, 55vw);
   aspect-ratio: 1;
   animation: pasto-pulinho 0.45s ease-in-out infinite alternate;
@@ -4433,6 +4638,10 @@ body.luvinha .monstrinho .trocar-monstro {
   color: #90a4ae;
 }
 
+.corrida-pasto .pasto-silabas:empty {
+  display: none;
+}
+
 .corrida-pasto .pasto-silabas .silaba {
   transition: transform 0.25s, color 0.25s;
 }
@@ -4460,6 +4669,13 @@ body.luvinha .monstrinho .trocar-monstro {
   border: 4px solid;
   border-radius: 1.4rem;
   cursor: pointer;
+}
+
+.corrida-pasto .pasto-proxima {
+  color: white;
+  background: #fb8c00;
+  border-color: #e65100;
+  box-shadow: 0 6px 0 #e65100;
 }
 
 .corrida-pasto .pasto-de-novo {
@@ -4515,9 +4731,17 @@ body.luvinha .monstrinho .trocar-monstro {
     grid-area: estrelas;
   }
 
-  .corrida-pasto .pasto-feliz {
+  .corrida-pasto .pasto-quem {
     grid-area: feliz;
-    width: min(62vh, 32vw);
+  }
+
+  .corrida-pasto .pasto-feliz {
+    width: min(56vh, 28vw);
+  }
+
+  .corrida-pasto .pasto-figura-final {
+    right: -20%;
+    font-size: min(18vh, 9vw);
   }
 
   .corrida-pasto .pasto-palavra-final {

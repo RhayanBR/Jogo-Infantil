@@ -11,6 +11,7 @@
 const VOL_MUSICA = 0.32;
 const VOL_ABAIXADA = 0.08; // enquanto a voz fala, a música quase some
 const VOL_EFEITOS = 0.75;
+const VOL_GRAVACAO = 0.8; // o "muuu"
 const ADIANTE = 0.14; // quanto tempo à frente as notas são agendadas (s)
 const BPM_CALMO = 82;
 const BPM_MAXIMO = 192;
@@ -291,6 +292,42 @@ export function criarMusica() {
     EFEITOS[nome](ac.currentTime + 0.01);
   }
 
+  // ---------- Gravações (o "muuu") ----------
+  // O mugido sai sozinho, sem ela tocar em nada, e no iPhone um `new Audio()` só toca dentro de um
+  // toque. Por aqui ele usa o mesmo som que a música já destravou.
+  const gravacoes = new Map(); // arquivo -> promessa do som pronto para tocar
+
+  function carregar(arquivo) {
+    if (!ac) return Promise.resolve(null);
+    if (!gravacoes.has(arquivo)) {
+      const contexto = ac;
+      gravacoes.set(
+        arquivo,
+        fetch(arquivo)
+          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("sem gravação"))))
+          .then((dados) => new Promise((certo, errado) => contexto.decodeAudioData(dados, certo, errado)))
+          .catch(() => {
+            gravacoes.delete(arquivo); // sem internet agora: tenta de novo na próxima
+            return null;
+          })
+      );
+    }
+    return gravacoes.get(arquivo);
+  }
+
+  function gravacao(arquivo, vol = VOL_GRAVACAO) {
+    if (!pronto()) return;
+    carregar(arquivo).then((som) => {
+      if (!som || !pronto()) return;
+      const fonte = ac.createBufferSource();
+      fonte.buffer = som;
+      const g = ac.createGain();
+      g.gain.value = vol;
+      fonte.connect(g).connect(mestre);
+      fonte.start();
+    });
+  }
+
   // Passinho no chão (poc-poc): `lado` alterna a altura, `forca` de 0 a 1 (mais forte correndo)
   function passoNoChao(lado, forca = 0.7) {
     if (!pronto()) return;
@@ -335,6 +372,8 @@ export function criarMusica() {
     abaixar,
     ligar,
     efeito,
+    carregar,
+    gravacao,
     passo: passoNoChao,
     destruir,
     get bpm() {

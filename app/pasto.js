@@ -9,8 +9,8 @@ import { criarMusica } from "./musicaCorrida";
 // "Corrida no pasto": um joguinho de correr e pular visto de lado, bem simplesinho.
 // Ela escolhe o bicho (por enquanto só a vaca) e SEGURA o botão CORRER (ou a setinha → / D) para ele
 // andar: primeiro devagar, depois trotando e, segurando bastante, correndo rápido. Soltou, ele vai
-// parando. Parado, ele respira, depois pasta e, de vez em quando, faz um cocô (e o montinho fica no
-// pasto). Para pular os fardos, cercas e poças ela toca em PULAR (ou espaço/setinha para cima).
+// parando. Mal parou, ele faz um cocô (e o montinho fica no pasto); na parada seguinte solta um pum
+// e faz o som dele ("muuu"), e vai alternando. Depois da gracinha, fica pastando. Para pular os fardos, cercas e poças ela toca em PULAR (ou espaço/setinha para cima).
 // Se bater, o bicho cai de um jeito engraçado, fica tontinho e levanta: não tem "perdeu".
 // Pelo caminho ficam as letras do nome do bicho (V-A-C-A); a que passar sem ela pegar volta mais
 // para a frente, então a palavra sempre se completa. No fim tem um mastro com bandeira (quanto mais
@@ -156,12 +156,20 @@ const QUADROS_BATEU = [0.16, 0.24, 0.42, 0.3];
 const DURA_BATEU = QUADROS_BATEU.reduce((a, b) => a + b, 0);
 const TREMOR = 0.35; // a câmera treme um tiquinho na batida
 
-// Parada: respira, pasta e, de vez em quando, faz cocô
+// Parada: mal parou, faz uma gracinha (uma vez cocô, na outra pum e "muuu") e depois pasta
 const RESPIRA = 2.5; // até aqui só respira
-const COCO_APOS = 7; // parada há tanto tempo, faz cocô
-const QUADROS_COCO = [0.4, 0.95, 0.5];
-const DURA_COCO = QUADROS_COCO.reduce((a, b) => a + b, 0);
-const COCO_ESPERA = 10; // entre um cocô e outro
+const GRACINHA_APOS = 0.7; // parou de correr: a gracinha vem logo
+const GRACINHA_NO_COMECO = 3; // antes de correr a primeira vez, dá um tempinho para ela olhar a tela
+const GRACINHA_ESPERA = 8; // continuou parada: tempo até a próxima gracinha
+const ESPERA_A_VOZ = 5; // a gracinha espera a voz terminar, mas não mais que isto
+const QUADROS_COCO = [0.4, 0.95, 0.5]; // agacha, faz força (o som), alívio (cai o montinho)
+const QUADROS_PUM = [0.4, 0.95, 2.5]; // agacha, solta o pum, levanta a cabeça e muge
+// Os pulinhos que o pum faz ela dar: [começo, duração, altura], junto com os três "prrrt" do som
+const PULINHOS_PUM = [
+  [0, 0.2, 5],
+  [0.26, 0.14, 5],
+  [0.46, 0.46, 17],
+];
 const MAX_MONTINHOS = 3; // na tela ao mesmo tempo
 const PASTA_ABAIXA = 0.4; // pasta_00 (abaixando a cabeça), só na entrada
 const QUADROS_PASTA = [0.5, 0.6, 0.35]; // pasta_01, pasta_02, pasta_03 em ciclo
@@ -367,6 +375,7 @@ function iniciarPasto(raiz) {
     gravacaoFalando = null;
     if (GRAVADAS[texto]) {
       voz.calar();
+      voz.falando = false; // quem fala agora é a gravação (senão a música ficava baixinha para sempre)
       try {
         const a = new Audio(GRAVADAS[texto]);
         gravacaoFalando = a;
@@ -563,13 +572,16 @@ function iniciarPasto(raiz) {
   let inclinacao = 0; // correndo rápido, o bicho inclina para a frente
   let poeira = 0; // acumula a poeirinha que sai dos cascos
   let ultimoQuadro = 0; // para tocar o poc-poc quando o casco encosta no chão
-  // Parada: há quanto tempo, e o que ela está fazendo (pastando / cocô)
+  // Parada: há quanto tempo, e o que ela está fazendo (pastando / a gracinha)
   let parado = 0;
   let pastaDesde = -1;
   let pastaQuadro = -1;
-  let coco = -1; // segundos desde que começou o cocô (-1 = não está fazendo)
-  let cocoQuadro = -1;
-  let ultimoCoco = -99;
+  let gracinha = -1; // segundos desde que começou a gracinha (-1 = não está fazendo)
+  let gracinhaQuadro = -1;
+  let gracinhaEm = 0; // continuando parada, a próxima só quando `parado` chegar aqui
+  let soPum = false; // a gracinha de agora é o pum com "muuu" (e não o cocô)
+  let vezDoPum = false; // qual é a próxima
+  let nuvem = 0; // acumula a nuvenzinha do pum
   let aprendeuCorrer = false; // até ela segurar CORRER a primeira vez, o botão chama
   const teclas = { direita: false };
   const apertos = new Set(); // dedos (ou mouse) segurando CORRER agora
@@ -681,7 +693,7 @@ function iniciarPasto(raiz) {
     tremor = 0;
     inclinacao = 0;
     ultimoQuadro = 0;
-    ultimoCoco = -99;
+    vezDoPum = false; // cada nível começa pelo cocô
     pararDeComer();
     apertos.clear();
     teclas.direita = false;
@@ -694,6 +706,7 @@ function iniciarPasto(raiz) {
     raiz.style.setProperty("--cor", animal.corDestaque);
     mudarFase("jogando");
     musica.tocar();
+    musica.carregar(animal.audioSom[0]); // o "muuu" já fica pronto para a hora da gracinha
   }
 
   // ---------- Pulo (com "coyote time" e o toque guardado um tiquinho antes de cair) ----------
@@ -777,13 +790,14 @@ function iniciarPasto(raiz) {
     }
   }
 
-  // ---------- Parada: respira, pasta e faz cocô ----------
+  // ---------- Parada: faz cocô (ou solta pum e muge), respira e pasta ----------
   function pararDeComer() {
     parado = 0;
     pastaDesde = -1;
     pastaQuadro = -1;
-    coco = -1;
-    cocoQuadro = -1;
+    gracinha = -1;
+    gracinhaQuadro = -1;
+    gracinhaEm = 0;
   }
 
   const montinhosNaTela = () => montinhos.filter((m) => X(m.x) > -60 && X(m.x) < W + 60).length;
@@ -791,28 +805,38 @@ function iniciarPasto(raiz) {
   function cuidarDaParada(dt, segurando) {
     const quieta = bicho.noChao && batida < 0 && bicho.vx < 0.5 && !segurando;
     if (!quieta) {
-      if (parado > 0 || coco >= 0) pararDeComer();
+      if (parado > 0 || gracinha >= 0) pararDeComer();
       return;
     }
     parado += dt;
 
-    // Cocô: depois de um tempinho parada (e não muito seguido, nem montinho demais na tela)
-    if (coco < 0 && parado >= COCO_APOS && tempo - ultimoCoco >= COCO_ESPERA && montinhosNaTela() < MAX_MONTINHOS) {
-      coco = 0;
-      cocoQuadro = -1;
-      ultimoCoco = tempo;
+    // A gracinha vem logo que ela para; só espera a voz terminar, para não falarem juntas.
+    // Com montinho demais na tela, em vez de mais um cocô vem o pum.
+    const naHora = parado >= Math.max(gracinhaEm, aprendeuCorrer ? GRACINHA_APOS : GRACINHA_NO_COMECO);
+    if (gracinha < 0 && naHora && (!falandoAgora() || parado >= gracinhaEm + ESPERA_A_VOZ)) {
+      gracinha = 0;
+      gracinhaQuadro = -1;
+      nuvem = 0;
+      soPum = vezDoPum || montinhosNaTela() >= MAX_MONTINHOS;
     }
-    if (coco >= 0) {
-      coco += dt;
-      const q = quadroDaSequencia(QUADROS_COCO, coco);
-      if (q !== cocoQuadro && q >= 0) {
-        cocoQuadro = q;
+    if (gracinha >= 0) {
+      gracinha += dt;
+      const q = quadroDaSequencia(soPum ? QUADROS_PUM : QUADROS_COCO, gracinha);
+      if (q !== gracinhaQuadro && q >= 0) {
+        gracinhaQuadro = q;
         if (q === 1) musica.efeito("pum");
-        if (q === 2) soltarMontinho();
+        // A vez só passa quando ela fez mesmo: se saiu correndo no meio, na próxima parada tenta de novo
+        if (q === 2) {
+          if (soPum) musica.gravacao(animal.audioSom[0]);
+          else soltarMontinho();
+          vezDoPum = !soPum;
+        }
       }
+      if (soPum && q === 1) soltarNuvem(dt);
       if (q < 0) {
-        coco = -1;
-        cocoQuadro = -1;
+        gracinha = -1;
+        gracinhaQuadro = -1;
+        gracinhaEm = parado + GRACINHA_ESPERA;
         pastaDesde = tempo; // volta a pastar, abaixando a cabeça de novo
         pastaQuadro = -1;
       }
@@ -841,6 +865,32 @@ function iniciarPasto(raiz) {
     for (let k = 0; k < 6 && montinhos.some((m) => Math.abs(m.x - x) < 26); k++) x -= 30;
     montinhos.push({ x, h: 52, vy: 0, pousou: -1 });
     if (montinhos.length > 12) montinhos.shift();
+  }
+
+  // A nuvenzinha verde que sai de trás do bicho enquanto o pum faz barulho
+  function soltarNuvem(dt) {
+    nuvem += dt * 16;
+    for (; nuvem >= 1; nuvem--) {
+      particulas.push({
+        tipo: "poeira",
+        x: bicho.x - 0.36 * TAMANHO_BICHO + (Math.random() - 0.5) * 10,
+        y: 0.3 * TAMANHO_BICHO + (Math.random() - 0.5) * 14,
+        vx: -70 - Math.random() * 60,
+        vy: 6 + Math.random() * 34,
+        vida: 1,
+        tam: 7 + Math.random() * 5,
+        giro: 0,
+        cor: "rgba(178, 205, 96, 0.9)",
+      });
+    }
+  }
+
+  // Quanto o pum levanta o bicho do chão agora (só no desenho: ele continua "no chão")
+  function pulinhoDoPum() {
+    if (gracinha < 0 || !soPum) return 0;
+    const t = gracinha - QUADROS_PUM[0];
+    const p = PULINHOS_PUM.find(([comeco, dura]) => t >= comeco && t < comeco + dura);
+    return p ? p[2] * Math.sin((Math.PI * (t - p[0])) / p[1]) : 0;
   }
 
   // Pedacinhos de capim: quando ela arranca (saem do chão) e quando mastiga (caem da boca)
@@ -1122,7 +1172,7 @@ function iniciarPasto(raiz) {
     // Música: o andamento acompanha o bicho e ela abaixa quando alguém fala
     const andando = bicho && (fase === "jogando" || fase === "celeiro") ? Math.abs(bicho.vx) : 0;
     musica.ritmo(bpmDaVelocidade(andando) + NIVEIS_CORRIDA[nivelN].bpm * limitar(andando / VEL_MAX, 0, 1));
-    musica.abaixar(falandoAgora() || coco >= 0); // na hora do cocô também, para dar para ouvir o pum
+    musica.abaixar(falandoAgora() || gracinha >= 0); // na gracinha também, para dar para ouvir o pum e o "muuu"
     musica.atualizar();
   }
 
@@ -2045,8 +2095,11 @@ function iniciarPasto(raiz) {
       src = sp.jump;
       // No jump.png os cascos já estão jumpLiftPx acima da linha do chão: desconta, para não dar tranco
       lift = (animal.jumpLiftPx / animal.tamanhoSprite) * D;
-    } else if (jogando && coco >= 0 && cocoQuadro >= 0) src = quadroDe(sp.coco, cocoQuadro, sp.idle);
-    else if (jogando && pastaQuadro >= 0) src = quadroDe(sp.pasta, pastaQuadro, sp.idle);
+    } else if (jogando && gracinha >= 0 && gracinhaQuadro >= 0) {
+      src = quadroDe(sp.coco, gracinhaQuadro, sp.idle);
+      lift = -pulinhoDoPum() * s;
+      if (soPum && gracinhaQuadro === 2) escalaY = 1 + 0.012 * Math.sin(tempo * 24); // treme um tiquinho mugindo
+    } else if (jogando && pastaQuadro >= 0) src = quadroDe(sp.pasta, pastaQuadro, sp.idle);
     else if (fase === "bandeira" || bicho.vx < 3) {
       src = sp.idle;
       escalaY = 1 + 0.014 * Math.sin(tempo * 2.4); // respirando

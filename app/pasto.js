@@ -15,6 +15,8 @@ import { criarMusica } from "./musicaCorrida";
 // Pelo caminho ficam as letras do nome do bicho (V-A-C-A); a que passar sem ela pegar volta mais
 // para a frente, então a palavra sempre se completa. No fim tem um mastro com bandeira (quanto mais
 // alto ela pular nele, mais estrelas) e o celeiro, onde o bicho entra. Aí vem a festa.
+// Na fase da montanha o chão tem paredões: o bicho gruda na pedra e cada toque no botão (que vira
+// ESCALAR) sobe mais um pedaço, até a bandeira lá no topo.
 // São várias fases (app/fasesCorrida.js), cada uma com a sua palavra e o seu cenário. Todas já vêm
 // abertas: ela escolhe qualquer uma no mapa, e a que falta fazer fica chamando. Dentro da fase ela
 // escolhe o nível (devagar, rápido, muito rápido), que muda a velocidade e os obstáculos.
@@ -38,8 +40,14 @@ export default function Pasto() {
         CORRER
       </button>
       <button className="pasto-pular" aria-label="Pular">
-        <span className="seta">⬆</span>
-        PULAR
+        <span className="para-pular">
+          <span className="seta">⬆</span>
+          PULAR
+        </span>
+        <span className="para-escalar">
+          <span className="seta">👆</span>
+          ESCALAR
+        </span>
       </button>
 
       <div className="pasto-escolha">
@@ -175,6 +183,16 @@ const PASTA_ABAIXA = 0.4; // pasta_00 (abaixando a cabeça), só na entrada
 const QUADROS_PASTA = [0.5, 0.6, 0.35]; // pasta_01, pasta_02, pasta_03 em ciclo
 const CICLO_PASTA = QUADROS_PASTA.reduce((a, b) => a + b, 0);
 
+// Escalada: o bicho encosta no paredão, gruda sozinho e sobe um pedaço a cada toque
+const ENCOSTA = 78; // distância do meio do bicho até a pedra quando ele encosta
+const GRUDADO = 75; // altura em que ele fica de pé na pedra (daqui para baixo não escorrega)
+const PEDACO = 46; // quanto cada toque sobe
+const VEL_ESCALAR = 320;
+const VEL_SEGURANDO = 110; // segurando o botão também sobe, só que mais devagar que tocando
+const ESCORREGA = [0, 18, 34]; // nos níveis rápidos, parado na pedra ele vai descendo devagarinho
+const TEMPO_BEIRADA = 0.42; // chegou lá em cima: dobra a beirada e fica de pé
+const PASSA_BEIRADA = 70;
+
 const MASTRO = 340; // altura do mastro da bandeira
 const LETRA = 150; // tamanho da imagem da letra (a letra mesmo ocupa uns 47% dela)
 const CELEIRO = 400; // tamanho da imagem do celeiro
@@ -212,7 +230,10 @@ const OBSTACULOS = {
   cogumelo: { largura: 72, altura: 62, som: "batida" },
   vaso: { largura: 58, altura: 58, som: "batida" },
   lampiao: { largura: 48, altura: 78, som: "batida" },
+  boneco: { largura: 62, altura: 88, som: "batida" }, // boneco de neve
+  bola: { largura: 72, altura: 72, som: "batida" }, // bola de neve, que rola igual ao fardo redondo
 };
+const rola = (o) => o.tipo === "rolo" || o.tipo === "bola";
 // A cor dos pedacinhos que voam na batida (o resto é palha)
 const COR_DOS_PEDACOS = {
   riacho: "#4fc3f7",
@@ -224,15 +245,18 @@ const COR_DOS_PEDACOS = {
   cogumelo: "#e53935",
   vaso: "#c8663c",
   lampiao: "#ffd54f",
+  boneco: "#ffffff",
+  bola: "#ffffff",
 };
 const molhado = (o) => o.tipo === "poca" || o.tipo === "riacho"; // não tomba: espirra
-const VAIVEM_ROLO = 45; // quanto o fardo redondo rola para cada lado
+const VAIVEM_ROLO = 45; // quanto o fardo redondo (ou a bola de neve) rola para cada lado
 
 const CHAVE_ESTRELAS = "estrelas-do-pasto"; // as estrelas de cada fase, guardadas no aparelho
 
 const FALA_COMECO = "Segura a setinha para correr! Pega as letras!";
 const FALA_MAPA = "Escolhe uma fase!";
 const FALA_NIVEL = "Escolhe! Devagar ou rápido?";
+const FALA_ESCALAR = "Escala! Toca, toca, toca!";
 const FALA_PROXIMA = "Muito bem! Agora vamos para outra palavra!"; // já gravada, do jogo de soletrar
 const FALA_MAIS_RAPIDO = "Muito bem! Agora mais rápido!";
 
@@ -266,14 +290,26 @@ function quadroDaSequencia(duracoes, t) {
   return -1;
 }
 
-// Monta o caminho de um nível: obstáculos, flores pula-pula, letras, mastro e celeiro
+// Monta o caminho de um nível: paredões, obstáculos, flores pula-pula, letras, mastro e celeiro.
+// `alto` é a altura do chão onde a coisa está (0 no pasto; na montanha, cada paredão sobe mais).
 function montarCaminho(percurso, palavra) {
-  const obstaculos = percurso.obstaculos.map(([tipo, x]) => ({ tipo, x, x0: x, volta: 0, ...OBSTACULOS[tipo], passou: false, caindo: 0 }));
+  const degraus = [];
+  const patamares = [{ de: -Infinity, ate: Infinity, alto: 0 }];
+  let topo = 0;
+  (percurso.degraus || []).forEach(([x, altura]) => {
+    degraus.push({ x, altura, base: topo });
+    topo += altura;
+    patamares[patamares.length - 1].ate = x;
+    patamares.push({ de: x, ate: Infinity, alto: topo });
+  });
+  patamares.forEach((p) => (p.neve = topo > 0 && p.alto >= topo * 0.5)); // da metade para cima, neve
+  const altoEm = (x) => patamares.find((p) => x < p.ate).alto;
+  const obstaculos = percurso.obstaculos.map(([tipo, x]) => ({ tipo, x, x0: x, alto: altoEm(x), volta: 0, ...OBSTACULOS[tipo], passou: false, caindo: 0 }));
   const pulapulas = percurso.pulapulas.map((x) => ({ x, usada: -10 }));
-  const letras = [...palavra].map((letra, i) => ({ letra, i, x: percurso.letras[i][0], y: percurso.letras[i][1], pega: false, voltou: 0 }));
+  const letras = [...palavra].map((letra, i) => ({ letra, i, x: percurso.letras[i][0], y: percurso.letras[i][1], alto: altoEm(percurso.letras[i][0]), pega: false, voltou: 0 }));
   const bandeira = percurso.bandeira;
   const celeiro = bandeira + 250; // borda esquerda da imagem do celeiro (pertinho: ela não espera muito)
-  return { obstaculos, pulapulas, letras, bandeira, celeiro, fim: celeiro + CELEIRO + 40 };
+  return { degraus, patamares, altoEm, topo, obstaculos, pulapulas, letras, bandeira, celeiro, fim: celeiro + CELEIRO + 40 };
 }
 
 // Estrelas guardadas, por bicho, fase e nível: { "vaca:pasto:1": 3, ... }
@@ -517,6 +553,7 @@ function iniciarPasto(raiz) {
   let vistaL = 0; // largura da tela em unidades
   let vista = 1; // 1 = perto; maior = a câmera mais longe (NIVEIS_CORRIDA)
   let camX = -200;
+  let camY = 0; // na montanha a câmera sobe junto com o bicho
 
   function medir() {
     W = raiz.clientWidth || window.innerWidth;
@@ -541,6 +578,14 @@ function iniciarPasto(raiz) {
 
   const X = (wx) => (wx - camX) * s;
   const Y = (wy) => chao - wy * s;
+  const naTela = (alto) => Y(alto - camY); // altura contada desde o pé da montanha
+  // Desenha uma coisa em cima do chão que fica nesta altura (quem desenha só conhece o `chao`)
+  function noAlto(alto, desenhar) {
+    const antes = chao;
+    chao = antes + (camY - alto) * s;
+    desenhar();
+    chao = antes;
+  }
 
   // ---------- Estado do jogo ----------
   let fase = "escolhendo"; // escolhendo | mapa | niveis | jogando | bandeira | celeiro | final
@@ -582,10 +627,14 @@ function iniciarPasto(raiz) {
   let soPum = false; // a gracinha de agora é o pum com "muuu" (e não o cocô)
   let vezDoPum = false; // qual é a próxima
   let nuvem = 0; // acumula a nuvenzinha do pum
+  let escalada = null; // grudado no paredão: { d, u: altura, impulso, semToque, virada, beirada }
+  let ensinouEscalar = false; // a voz explica só no primeiro paredão de cada nível
   let aprendeuCorrer = false; // até ela segurar CORRER a primeira vez, o botão chama
-  const teclas = { direita: false };
+  const teclas = { direita: false, cima: false };
   const apertos = new Set(); // dedos (ou mouse) segurando CORRER agora
   const segurandoCorrer = () => apertos.size > 0 || teclas.direita;
+  const apertosPular = new Set(); // e segurando PULAR (só faz diferença na escalada)
+  const segurandoPular = () => apertosPular.size > 0 || teclas.cima;
 
   // A fase fica num data-fase (e não numa classe) para não esbarrar nas classes de outros jogos
   function mudarFase(nova) {
@@ -627,6 +676,8 @@ function iniciarPasto(raiz) {
     voando = [];
     montinhos = [];
     palavraEl.innerHTML = "";
+    largarParedao();
+    camY = 0;
     vista = 1;
     ajustarVista();
   }
@@ -679,7 +730,8 @@ function iniciarPasto(raiz) {
     vista = NIVEIS_CORRIDA[nivelN].vista;
     ajustarVista();
     nivel = montarCaminho(etapa.niveis[nivelN], palavraDaVez());
-    bicho = { x: 0, h: 0, vy: 0, vx: 0, noChao: true, pulou: false, ultimoChao: tempo, passo: 0, alpha: 1 };
+    // `h` é a altura acima do chão onde ele está, e `piso` é a altura desse chão na montanha
+    bicho = { x: 0, h: 0, piso: 0, degrau: 0, vy: 0, vx: 0, noChao: true, pulou: false, ultimoChao: tempo, passo: 0, alpha: 1 };
     pedidoDePulo = -1;
     ultimoPulo = tempo;
     estrelas = 0;
@@ -695,14 +747,15 @@ function iniciarPasto(raiz) {
     ultimoQuadro = 0;
     vezDoPum = false; // cada nível começa pelo cocô
     pararDeComer();
-    apertos.clear();
-    teclas.direita = false;
-    ultimaChamada = false;
-    pularBtn.classList.remove("chamando");
+    soltarTudo();
+    largarParedao();
+    ensinouEscalar = false;
+    chamarPular(false);
     aprendeuCorrer = false;
     correrBtn.classList.add("chamando");
     montarPalavra();
     camX = bicho.x - vistaL * 0.3;
+    camY = 0;
     raiz.style.setProperty("--cor", animal.corDestaque);
     mudarFase("jogando");
     musica.tocar();
@@ -712,6 +765,10 @@ function iniciarPasto(raiz) {
   // ---------- Pulo (com "coyote time" e o toque guardado um tiquinho antes de cair) ----------
   function pedirPulo() {
     if (fase !== "jogando") return;
+    if (escalada) {
+      subirUmPedaco();
+      return;
+    }
     pedidoDePulo = tempo;
     tentarPular();
   }
@@ -729,6 +786,96 @@ function iniciarPasto(raiz) {
     ultimoPulo = tempo;
     pararDeComer();
     musica.efeito("pulo");
+  }
+
+  // ---------- Escalada: gruda no paredão e sobe um pedaço a cada toque ----------
+  // Não dá para cair: se ela parar de tocar, o bicho fica grudado esperando (nos níveis rápidos,
+  // escorrega bem devagarinho).
+  function agarrar(d) {
+    bicho.x = d.x - ENCOSTA;
+    bicho.vx = 0;
+    bicho.vy = 0;
+    bicho.noChao = false;
+    pedidoDePulo = -1;
+    inclinacao = 0;
+    pararDeComer();
+    // Sobe sozinho até ficar de pé na pedra: assim dá para ver que é para escalar
+    escalada = { d, u: bicho.h, impulso: Math.max(0, GRUDADO - bicho.h), semToque: 1, virada: 0, beirada: -1 };
+    pularBtn.dataset.modo = "escalar";
+    if (!ensinouEscalar) falar(FALA_ESCALAR);
+    ensinouEscalar = true;
+  }
+
+  function largarParedao() {
+    escalada = null;
+    delete pularBtn.dataset.modo;
+  }
+
+  function subirUmPedaco() {
+    const e = escalada;
+    if (e.beirada >= 0) return;
+    e.impulso = Math.min(e.impulso + PEDACO, PEDACO * 2); // tocando sem parar, não acumula demais
+    e.semToque = 0;
+    musica.efeito("escalar", e.u / e.d.altura); // a notinha sobe junto com o bicho
+    for (let k = 0; k < 3; k++) {
+      particulas.push({
+        tipo: "lama", // bolinhas: aqui são pedrinhas que se soltam
+        x: e.d.x - 4,
+        y: e.u - 40 + Math.random() * 60,
+        vx: -30 - Math.random() * 90,
+        vy: 30 + Math.random() * 90,
+        vida: 0.8,
+        giro: 0,
+        cor: cenario().terra[1],
+      });
+    }
+  }
+
+  function escalar(dt) {
+    const e = escalada;
+    e.virada = Math.min(1, e.virada + dt / 0.2);
+    if (e.beirada >= 0) {
+      e.beirada = Math.min(1, e.beirada + dt / TEMPO_BEIRADA);
+      bicho.x = e.d.x - ENCOSTA + (ENCOSTA + PASSA_BEIRADA) * e.beirada;
+      bicho.passo += dt * 10;
+      if (e.beirada === 1) chegarEmCima();
+      return;
+    }
+    const antes = e.u;
+    e.semToque += dt;
+    if (segurandoPular()) {
+      e.impulso = Math.max(e.impulso, VEL_SEGURANDO * dt);
+      e.semToque = 0;
+    }
+    if (e.impulso > 0) {
+      const sobe = Math.min(e.impulso, VEL_ESCALAR * dt);
+      e.u += sobe;
+      e.impulso -= sobe;
+    } else if (e.semToque > 1 && e.u > GRUDADO) {
+      e.u = Math.max(GRUDADO, e.u - ESCORREGA[nivelN] * dt);
+    }
+    bicho.passo += (e.u - antes) * 0.09;
+    if (e.u >= e.d.altura) {
+      e.u = e.d.altura;
+      e.beirada = 0;
+      musica.efeito("topo");
+    }
+    bicho.h = e.u;
+    chamarPular(e.beirada < 0 && e.semToque > 0.4);
+  }
+
+  function chegarEmCima() {
+    const { d } = escalada;
+    largarParedao();
+    chamarPular(false);
+    bicho.piso = d.base + d.altura;
+    bicho.degrau++;
+    bicho.h = 0;
+    bicho.noChao = true;
+    bicho.pulou = false;
+    bicho.vx = segurandoCorrer() ? VEL_ANDAR : 0;
+    bicho.ultimoChao = tempo;
+    ultimoPulo = tempo;
   }
 
   // ---------- Batida: para, cai de um jeito engraçado, fica tontinho e levanta ----------
@@ -863,7 +1010,9 @@ function iniciarPasto(raiz) {
   function soltarMontinho() {
     let x = bicho.x - 0.28 * TAMANHO_BICHO;
     for (let k = 0; k < 6 && montinhos.some((m) => Math.abs(m.x - x) < 26); k++) x -= 30;
-    montinhos.push({ x, h: 52, vy: 0, pousou: -1 });
+    // Pertinho da beirada do paredão, ele cai lá embaixo
+    const base = nivel.altoEm(x);
+    montinhos.push({ x, h: 52 + bicho.piso - base, base, vy: 0, pousou: -1 });
     if (montinhos.length > 12) montinhos.shift();
   }
 
@@ -943,6 +1092,7 @@ function iniciarPasto(raiz) {
     const longeDeTudo = (x) =>
       nivel.obstaculos.every((o) => Math.abs(o.x - x) > 230 * rapidez) &&
       nivel.pulapulas.every((f) => x < f.x - 60 || x > f.x + 420 * rapidez) && // depois da flor ela passa voando por cima
+      nivel.degraus.every((d) => x < d.x - 170 || x > d.x + 130) &&
       nivel.letras.every((o) => o === l || o.pega || Math.abs(o.x - x) > 200);
     let novo = -1;
     for (let x = bicho.x + 520 * rapidez; x < nivel.bandeira - 220; x += 40) {
@@ -954,6 +1104,7 @@ function iniciarPasto(raiz) {
     if (novo < 0) novo = Math.min(bicho.x + 280, nivel.bandeira - 120);
     l.x = novo;
     l.y = 85;
+    l.alto = nivel.altoEm(novo);
     l.voltou = tempo;
   }
 
@@ -967,8 +1118,7 @@ function iniciarPasto(raiz) {
     bicho.vx = 0;
     bicho.vy = 0;
     inclinacao = 0;
-    ultimaChamada = false;
-    pularBtn.classList.remove("chamando");
+    chamarPular(false);
     correrBtn.classList.remove("chamando");
     efeito("festa");
     soltarConfete(nivel.bandeira, MASTRO, 70);
@@ -988,7 +1138,7 @@ function iniciarPasto(raiz) {
     voando.push({
       figura: img(letraViva(l.letra, slot.i)),
       slot,
-      de: [X(nivel.bandeira), Y(MASTRO)],
+      de: [X(nivel.bandeira), naTela(nivel.topo + MASTRO)],
       para: [caixa.left + caixa.width / 2, caixa.top + caixa.height / 2],
       tam0: LETRA * s * 0.6,
       tam1: caixa.width * 1.9,
@@ -1008,7 +1158,7 @@ function iniciarPasto(raiz) {
     musica.efeito("fanfarra");
     estrelasEl.textContent = "★".repeat(estrelas) + "☆".repeat(3 - estrelas);
     felizEl.src = animal.sprites.feliz;
-    figuraFinal.textContent = etapa.figura; // a flor, o sol ou a lua: mostra o que a palavra quer dizer
+    figuraFinal.textContent = etapa.figuraDaPalavra || etapa.figura; // a flor, o sol ou a lua: mostra o que a palavra quer dizer
     const proxima = oQueVemDepois();
     proximaBtn.hidden = !proxima;
     if (proxima) proximaBtn.textContent = proxima[0] === etapaN ? "💨 Mais rápido!" : "▶️ Próxima fase";
@@ -1127,6 +1277,7 @@ function iniciarPasto(raiz) {
     tremor = Math.max(0, tremor - dt);
 
     particulas.forEach((p) => {
+      if (p.base === undefined) p.base = bicho ? bicho.piso : 0; // nasce sempre perto do bicho
       p.vida -= dt;
       if (p.tipo === "poeira") {
         // a poeirinha sobe devagar, espalha e some
@@ -1170,7 +1321,7 @@ function iniciarPasto(raiz) {
     atualizarBotoes();
 
     // Música: o andamento acompanha o bicho e ela abaixa quando alguém fala
-    const andando = bicho && (fase === "jogando" || fase === "celeiro") ? Math.abs(bicho.vx) : 0;
+    const andando = escalada ? 130 : bicho && (fase === "jogando" || fase === "celeiro") ? Math.abs(bicho.vx) : 0;
     musica.ritmo(bpmDaVelocidade(andando) + NIVEIS_CORRIDA[nivelN].bpm * limitar(andando / VEL_MAX, 0, 1));
     musica.abaixar(falandoAgora() || gracinha >= 0); // na gracinha também, para dar para ouvir o pum e o "muuu"
     musica.atualizar();
@@ -1208,7 +1359,19 @@ function iniciarPasto(raiz) {
     }
   }
 
+  // O botão PULAR (ou ESCALAR) chama quando é a hora dele
+  function chamarPular(sim) {
+    if (sim === ultimaChamada) return;
+    ultimaChamada = sim;
+    pularBtn.classList.toggle("chamando", sim);
+  }
+
   function correr(dt) {
+    if (escalada) {
+      escalar(dt);
+      cuidarDasLetras();
+      return;
+    }
     const segurando = segurandoCorrer();
     if (segurando && !aprendeuCorrer) {
       aprendeuCorrer = true;
@@ -1242,6 +1405,13 @@ function iniciarPasto(raiz) {
       }
     }
     if (bicho.noChao) bicho.ultimoChao = tempo;
+
+    // Encostou no paredão (andando ou no meio de um pulo): gruda nele
+    const paredao = nivel.degraus[bicho.degrau];
+    if (paredao && bicho.x >= paredao.x - ENCOSTA) {
+      agarrar(paredao);
+      return;
+    }
     tentarPular();
 
     if (bicho.noChao && bicho.vx > 3) avancarPasso(dt, rapidez);
@@ -1275,7 +1445,7 @@ function iniciarPasto(raiz) {
     // O fardo redondo rola para lá e para cá, mas só enquanto ela anda (parada, ele espera: não
     // pode vir bater nela enquanto ela pasta)
     nivel.obstaculos.forEach((o) => {
-      if (o.tipo !== "rolo" || o.batida !== undefined || bicho.vx < 5) return;
+      if (!rola(o) || o.batida !== undefined || bicho.vx < 5) return;
       o.volta += dt * 1.3;
       o.x = o.x0 + Math.sin(o.volta) * VAIVEM_ROLO;
     });
@@ -1300,15 +1470,7 @@ function iniciarPasto(raiz) {
       if (o.batida !== undefined && !molhado(o)) o.caindo = Math.min(1, o.caindo + dt * 3);
     });
 
-    // Letras (pega com folga: perto na horizontal e na altura do corpo)
-    for (const l of nivel.letras) {
-      if (l.pega) continue;
-      if (Math.abs(bicho.x - l.x) < 95 && l.y > bicho.h - 60 && l.y < bicho.h + 180) {
-        pegarLetra(l, [X(l.x), Y(l.y)]);
-      } else if (l.x < bicho.x - 170) {
-        devolverLetra(l);
-      }
-    }
+    cuidarDasLetras();
 
     // Mastro da bandeira
     if (bicho.x + 70 >= nivel.bandeira) {
@@ -1318,10 +1480,27 @@ function iniciarPasto(raiz) {
 
     // O botão PULAR chama quando ela está andando, vem um obstáculo e ela ainda não pulou
     const proximo = nivel.obstaculos.find((o) => !o.passou && o.x > bicho.x);
-    const chamar = !!proximo && proximo.x - bicho.x < 320 * rapidez && tempo - ultimoPulo > 1.5 && bicho.vx > 20 && batida < 0;
-    if (chamar !== ultimaChamada) {
-      ultimaChamada = chamar;
-      pularBtn.classList.toggle("chamando", chamar);
+    // (devagar o pulo é curtinho: chama mais de perto, senão ela cairia antes do obstáculo)
+    const deLonge = 320 * rapidez * Math.max(0.35, bicho.vx / VEL_MAX);
+    // O que rola pode ir para longe durante o pulo: chama um tiquinho depois, para ela não cair em cima
+    const falta = proximo ? proximo.x - bicho.x + (rola(proximo) ? VAIVEM_ROLO : 0) : Infinity;
+    const chamar = falta < deLonge && tempo - ultimoPulo > 1.5 && bicho.vx > 20 && batida < 0;
+    chamarPular(chamar);
+  }
+
+  // Pega com folga: perto na horizontal e na altura do corpo. Escalando, só quando chega pertinho
+  // (a letra do paredão é o prêmio por subir)
+  function cuidarDasLetras() {
+    const alto = bicho.piso + bicho.h;
+    const alcance = escalada ? 115 : 180;
+    for (const l of nivel.letras) {
+      if (l.pega) continue;
+      const altoDaLetra = l.alto + l.y;
+      if (Math.abs(bicho.x - l.x) < 95 && altoDaLetra > alto - 60 && altoDaLetra < alto + alcance) {
+        pegarLetra(l, [X(l.x), naTela(altoDaLetra)]);
+      } else if (l.x < bicho.x - 170) {
+        devolverLetra(l);
+      }
     }
   }
 
@@ -1343,6 +1522,7 @@ function iniciarPasto(raiz) {
     const fim = Math.max(-vistaL, nivel.fim - vistaL);
     const alvo = limitar(bicho.x - vistaL * 0.3, -vistaL, fim);
     camX += (alvo - camX) * Math.min(1, dt * 5);
+    camY += (bicho.piso + (escalada ? escalada.u : 0) - camY) * Math.min(1, dt * 4);
   }
 
   // ---------- Desenho ----------
@@ -1357,25 +1537,31 @@ function iniciarPasto(raiz) {
       chao += (Math.random() * 2 - 1) * forca * 0.6;
     }
     desenharCeu();
-    desenharNuvens();
+    // Subindo a montanha, o que está longe desce devagarinho (as nuvens, um pouco mais)
+    const longe = (quanto, desenharLonge) => noAlto(camY * (1 - quanto), desenharLonge);
     const { morros, enfeites } = cenario();
-    desenharMorro(0.2, 150, 50, 0.004, morros[0]);
-    desenharMorro(0.45, 80, 34, 0.007, morros[1]);
-    desenharCercasDoFundo();
+    const montanha = enfeites.includes("montanhas");
+    longe(0.3, desenharNuvens);
+    if (montanha) longe(0.1, desenharPicos);
+    longe(0.2, () => desenharMorro(0.2, 150, 50, 0.004, morros[0]));
+    longe(0.35, () => desenharMorro(0.45, 80, 34, 0.007, morros[1]));
+    if (!montanha) desenharCercasDoFundo();
     if (enfeites.includes("trigo")) desenharTrigo();
-    desenharChao();
+    if (montanha) desenharMontanha();
+    else desenharChao();
     if (enfeites.includes("flores")) desenharFloresDoCampo();
     if (nivel && !escolhendo()) {
-      desenharCeleiro();
-      desenharMastro();
+      noAlto(nivel.topo, desenharCeleiro);
+      noAlto(nivel.topo, desenharMastro);
       nivel.pulapulas.forEach(desenharPulaPula);
-      nivel.obstaculos.forEach(desenharObstaculo);
+      nivel.obstaculos.forEach((o) => noAlto(o.alto, () => desenharObstaculo(o)));
       desenharMontinhos();
-      nivel.letras.forEach(desenharLetra);
+      nivel.letras.forEach((l) => noAlto(l.alto, () => desenharLetra(l)));
       desenharParticulas((p) => p.tipo === "poeira");
-      if (fase !== "final") desenharBicho();
-      desenharEstrelasDoMastro();
+      if (fase !== "final") noAlto(bicho.piso, escalada ? desenharEscalando : desenharBicho);
+      noAlto(nivel.topo, desenharEstrelasDoMastro);
     }
+    if (enfeites.includes("neve")) desenharNeve();
     if (enfeites.includes("borboletas")) desenharBorboletas();
     if (enfeites.includes("vagalumes")) desenharVagalumes();
     desenharParticulas((p) => p.tipo !== "poeira");
@@ -1390,7 +1576,7 @@ function iniciarPasto(raiz) {
     g.addColorStop(0, ceu[0]);
     g.addColorStop(1, ceu[1]);
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, chao + 2);
+    ctx.fillRect(0, 0, W, H);
     if (enfeites.includes("estrelas")) desenharEstrelasDoCeu();
     if (astro === "poente") return desenharSolPoente();
     if (astro === "lua") return desenharLua();
@@ -1480,14 +1666,15 @@ function iniciarPasto(raiz) {
 
   function desenharMorro(par, base, amp, freq, cor) {
     ctx.fillStyle = cor;
+    const fundo = Math.max(H, chao + 2);
     ctx.beginPath();
-    ctx.moveTo(0, chao + 2);
+    ctx.moveTo(0, fundo);
     for (let px = 0; px <= W + 16; px += 16) {
       const wx = camX * par + px / s;
       const y = base + amp * (0.6 * Math.sin(wx * freq) + 0.4 * Math.sin(wx * freq * 2.3 + 1.7));
       ctx.lineTo(px, Y(y));
     }
-    ctx.lineTo(W, chao + 2);
+    ctx.lineTo(W, fundo);
     ctx.closePath();
     ctx.fill();
   }
@@ -1507,10 +1694,10 @@ function iniciarPasto(raiz) {
     ctx.globalAlpha = 1;
   }
 
-  function desenharChao() {
+  function desenharChao(grama = cenario().grama, comCapim = true) {
     // Terra
     const g = ctx.createLinearGradient(0, chao, 0, H);
-    const { terra, grama, pedrinha } = cenario();
+    const { terra, pedrinha } = cenario();
     g.addColorStop(0, terra[0]);
     g.addColorStop(1, terra[1]);
     ctx.fillStyle = g;
@@ -1533,7 +1720,7 @@ function iniciarPasto(raiz) {
       ctx.fill();
     }
     // Tufinhos de capim
-    const tufo = imgDoFundo(IMG_TUFO);
+    const tufo = comCapim && imgDoFundo(IMG_TUFO);
     if (tufo) {
       const vao = 190;
       for (let k = Math.floor(camX / vao) - 1; (k * vao - camX) * s < W + 60; k++) {
@@ -1543,6 +1730,153 @@ function iniciarPasto(raiz) {
         ctx.drawImage(tufo, X(k * vao + sorte(k + 402) * 90) - larg / 2, chao - alt * 0.85, larg, alt);
       }
     }
+  }
+
+  // ---- A montanha: um patamar mais alto que o outro, com os paredões no meio ----
+  function desenharMontanha() {
+    const patamares = nivel && !escolhendo() ? nivel.patamares : [{ de: -Infinity, ate: Infinity, alto: 0, neve: false }];
+    patamares.forEach((p) => {
+      const de = Math.max(-20, Math.round(X(p.de)));
+      const ate = Math.min(W + 20, Math.round(X(p.ate)));
+      if (ate < -12 * s || de > W) return;
+      noAlto(p.alto, () => {
+        desenharPinheiros(p);
+        if (chao > H) return; // já ficou lá embaixo, fora da tela
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(de, 0, ate - de, H);
+        ctx.clip();
+        desenharChao(p.neve ? ["#dcebfa", "#ffffff"] : undefined, !p.neve);
+        desenharPedrasDaMontanha(p);
+        ctx.restore();
+      });
+    });
+    if (!nivel || escolhendo()) return;
+    nivel.degraus.forEach((d, i) => desenharParedao(d, patamares[i + 1].neve));
+  }
+
+  // Pedras dentro da montanha: ficam sempre no mesmo lugar, contadas desde o pé dela
+  function desenharPedrasDaMontanha(p) {
+    const vaoX = 96;
+    const vaoY = 66;
+    const maisAlta = Math.floor((p.alto - 96) / vaoY);
+    for (let linha = maisAlta; ; linha--) {
+      const py = Y(linha * vaoY - p.alto);
+      if (py > H + 20) break;
+      if (py < -20) continue;
+      for (let k = Math.floor(camX / vaoX) - 1; (k * vaoX - camX) * s < W + 60; k++) {
+        const n = k * 31 + linha * 17;
+        if (sorte(n) < 0.42) continue;
+        ctx.fillStyle = sorte(n + 5) < 0.5 ? "rgba(255, 255, 255, 0.13)" : "rgba(45, 55, 85, 0.13)";
+        ctx.beginPath();
+        ctx.ellipse(X(k * vaoX + sorte(n + 1) * 60), py + sorte(n + 2) * 26 * s, (13 + sorte(n + 3) * 15) * s, (8 + sorte(n + 4) * 7) * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // O paredão: a pedra mais escura, com degrauzinhos onde o bicho apoia os cascos
+  function desenharParedao(d, neve) {
+    const px = X(d.x);
+    if (px < -70 * s || px > W + 20 * s) return;
+    const pe = naTela(d.base);
+    const alto = naTela(d.base + d.altura);
+    if (alto > H || pe < 0) return;
+    ctx.fillStyle = "#7b86a0";
+    ctx.fillRect(px, alto, 34 * s, pe - alto);
+    for (let y = 26, k = 0; y < d.altura - 30; y += 44, k++) {
+      const n = Math.round(d.x) + k * 7;
+      const larg = (30 + sorte(n) * 20) * s;
+      ctx.fillStyle = "#98a3ba";
+      caixaRedonda(px - 6 * s, naTela(d.base + y + 24), larg, 24 * s, 7 * s);
+      ctx.fill();
+      ctx.fillStyle = "#bcc5d6";
+      caixaRedonda(px - 6 * s, naTela(d.base + y + 24), larg, 8 * s, 4 * s);
+      ctx.fill();
+    }
+    // A beirada de cima, de grama ou de neve (com pingentes de gelo)
+    const [escura, clara] = neve ? ["#dcebfa", "#ffffff"] : cenario().grama;
+    if (neve) {
+      ctx.fillStyle = "#cfe8fb";
+      [[-7, 22], [3, 34], [13, 20], [24, 28]].forEach(([dx, tam]) => {
+        forma([[px + (dx - 5) * s, alto + 10 * s], [px + (dx + 5) * s, alto + 10 * s], [px + dx * s, alto + (10 + tam) * s]]);
+        ctx.fill();
+      });
+    }
+    ctx.fillStyle = escura;
+    caixaRedonda(px - 13 * s, alto - 2 * s, 56 * s, 18 * s, 8 * s);
+    ctx.fill();
+    ctx.fillStyle = clara;
+    caixaRedonda(px - 13 * s, alto - 2 * s, 56 * s, 7 * s, 3.5 * s);
+    ctx.fill();
+  }
+
+  function desenharPinheiros(p) {
+    const vao = 215;
+    for (let k = Math.floor(camX / vao) - 1; (k * vao - camX) * s < W + 80; k++) {
+      if (sorte(k + 900) < 0.3) continue;
+      const x = k * vao + sorte(k + 910) * 110;
+      if (x < p.de + 90 || x > p.ate - 60) continue;
+      const px = X(x);
+      const alt = (92 + sorte(k + 920) * 62) * s;
+      ctx.fillStyle = "#7a5540";
+      ctx.fillRect(px - 5 * s, chao - 20 * s, 10 * s, 22 * s);
+      [[0.14, 0.42, 0.34], [0.38, 0.34, 0.3], [0.62, 0.25, 0.38]].forEach(([de, larg, sobe], i) => {
+        const y = chao - alt * de;
+        ctx.fillStyle = ["#3f7f5f", "#4a8f6b", "#559d76"][i];
+        forma([[px - larg * alt * 0.8, y], [px + larg * alt * 0.8, y], [px, y - alt * sobe]]);
+        ctx.fill();
+        if (!p.neve) return;
+        ctx.fillStyle = "#ffffff"; // a neve em cima de cada galho
+        const m = 0.45;
+        forma([[px - larg * alt * 0.8 * m, y - alt * sobe * (1 - m)], [px, y - alt * sobe * 0.42], [px + larg * alt * 0.8 * m, y - alt * sobe * (1 - m)], [px, y - alt * sobe]]);
+        ctx.fill();
+      });
+    }
+  }
+
+  // As montanhas lá longe, com a ponta branquinha
+  function desenharPicos() {
+    const vao = 210;
+    const des = camX * 0.08;
+    for (let k = Math.floor(des / vao) - 2; (k * vao - des) * s < W + 260 * s; k++) {
+      const cx = (k * vao + sorte(k + 600) * 90 - des) * s;
+      const alt = 270 + sorte(k + 610) * 170;
+      const meia = alt * 0.62;
+      const lado = (h, sinal) => cx + sinal * meia * (1 - h) * s; // a beirada do pico na altura h (0 a 1)
+      ctx.fillStyle = sorte(k + 620) < 0.5 ? "#a9c4dc" : "#9ab8d4";
+      forma([[lado(0, -1), Y(0)], [cx, Y(alt)], [lado(0, 1), Y(0)]]);
+      ctx.fill();
+      ctx.fillStyle = "#f5faff";
+      forma([
+        [cx, Y(alt)],
+        [lado(0.66, 1), Y(alt * 0.66)],
+        [cx + meia * 0.14 * s, Y(alt * 0.74)],
+        [cx, Y(alt * 0.62)],
+        [cx - meia * 0.14 * s, Y(alt * 0.74)],
+        [lado(0.66, -1), Y(alt * 0.66)],
+      ]);
+      ctx.fill();
+    }
+  }
+
+  // Neve caindo: lá embaixo só uns floquinhos; quanto mais alto, mais neve
+  function desenharNeve() {
+    const subiu = nivel && nivel.topo && !escolhendo() ? limitar(camY / nivel.topo, 0, 1) : 0.2;
+    const quantos = Math.round(14 + 70 * subiu);
+    const volta = (v, total) => ((v % total) + total) % total;
+    ctx.fillStyle = "#ffffff";
+    ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    for (let i = 0; i < quantos; i++) {
+      const r = (2 + sorte(i + 830) * 2.6) * Math.max(0.8, s);
+      const px = volta(sorte(i + 800) * W * 3 + Math.sin(tempo * 0.9 + i) * 16 - camX * 0.5 * s, W + 20) - 10;
+      const py = volta(sorte(i + 810) * H * 3 + tempo * (45 + sorte(i + 820) * 45) + camY * 0.6 * s, H + 20) - 10;
+      ctx.moveTo(px + r, py);
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.globalAlpha = 1;
   }
 
   // Trigo balançando no vento, atrás do caminho
@@ -1816,6 +2150,8 @@ function iniciarPasto(raiz) {
     else if (o.tipo === "tronco") desenharTronco(w, h);
     else if (o.tipo === "abobora") desenharAbobora(w, h);
     else if (o.tipo === "rolo") desenharRolo(w / 2, (o.x - o.x0) / (o.largura / 2));
+    else if (o.tipo === "bola") desenharBola(w / 2, (o.x - o.x0) / (o.largura / 2));
+    else if (o.tipo === "boneco") desenharBoneco(w, h);
     else {
       const cerca = img(IMG_CERCA);
       if (cerca) ctx.drawImage(cerca, -w, -h * 1.1, w, h * 1.1);
@@ -2026,6 +2362,44 @@ function iniciarPasto(raiz) {
     ctx.stroke();
   }
 
+  function desenharBola(r, giro) {
+    ctx.translate(-r, -r);
+    oval(0, 0, r, r, "#c5dcf0");
+    oval(-r * 0.1, -r * 0.12, r * 0.86, r * 0.84, "#ffffff");
+    // As marquinhas giram junto: dá para ver que ela está rolando
+    ctx.rotate(giro);
+    [[0.45, -0.3, 0.17], [-0.4, 0.38, 0.2], [-0.35, -0.42, 0.12], [0.3, 0.5, 0.11]].forEach(([x, y, k]) => oval(x * r, y * r, k * r, k * r * 0.8, "#dcebf8"));
+  }
+
+  function desenharBoneco(w, h) {
+    const cx = -w / 2;
+    ctx.strokeStyle = "#7a5540"; // os bracinhos de galho
+    ctx.lineWidth = 3.4 * s;
+    ctx.lineCap = "round";
+    [[-1, 0.62], [1, 0.66]].forEach(([lado, alto]) => {
+      forma([[cx + lado * w * 0.26, -h * 0.46], [cx + lado * w * 0.62, -h * alto]], false);
+      ctx.stroke();
+    });
+    ctx.lineCap = "butt";
+    oval(cx, -h * 0.27, w * 0.48, h * 0.29, "#c5dcf0");
+    oval(cx - w * 0.04, -h * 0.29, w * 0.42, h * 0.26, "#ffffff");
+    oval(cx, -h * 0.68, w * 0.33, h * 0.21, "#c5dcf0");
+    oval(cx - w * 0.03, -h * 0.69, w * 0.29, h * 0.19, "#ffffff");
+    ctx.fillStyle = "#e53935"; // cachecol
+    caixaRedonda(cx - w * 0.3, -h * 0.54, w * 0.6, h * 0.09, 4 * s);
+    ctx.fill();
+    caixaRedonda(cx + w * 0.08, -h * 0.52, w * 0.15, h * 0.22, 3 * s);
+    ctx.fill();
+    [[-0.17, -0.73], [0.03, -0.73]].forEach(([x, y]) => oval(cx + x * w, y * h, 2.8 * s, 3.4 * s, "#37474f"));
+    ctx.fillStyle = "#fb8c00"; // nariz de cenoura, virado para quem vem chegando
+    forma([[cx - w * 0.06, -h * 0.7], [cx - w * 0.06, -h * 0.63], [cx - w * 0.4, -h * 0.65]]);
+    ctx.fill();
+    ctx.fillStyle = "#37474f"; // cartola
+    ctx.fillRect(cx - w * 0.34, -h * 0.88, w * 0.68, h * 0.045);
+    ctx.fillRect(cx - w * 0.21, -h * 1.05, w * 0.42, h * 0.18);
+    [-0.4, -0.28].forEach((y) => oval(cx - w * 0.04, y * h, 2.6 * s, 2.6 * s, "#37474f"));
+  }
+
   // Os montinhos de cocô: mesma escala do bicho (vezes cocoItemEscala), apoiados no chão;
   // quando caem, dão uma amassadinha
   function desenharMontinhos() {
@@ -2040,7 +2414,7 @@ function iniciarPasto(raiz) {
       if (px < -D || px > W + D) return;
       const amasso = m.pousou >= 0 ? Math.max(0, 1 - (tempo - m.pousou) / 0.3) : 0;
       ctx.save();
-      ctx.translate(px, Y(m.h));
+      ctx.translate(px, naTela(m.base + m.h));
       ctx.scale(1 + 0.22 * amasso, 1 - 0.22 * amasso);
       ctx.drawImage(figura, -D / 2, -D + pad, D, D);
       ctx.restore();
@@ -2121,6 +2495,33 @@ function iniciarPasto(raiz) {
     ctx.globalAlpha = 1;
   }
 
+  // Escalando: a caminhada de lado, com os cascos na pedra. Embaixo ele vai se levantando até
+  // ficar de pé; lá em cima, dobra a beirada e volta a ficar deitado no chão.
+  function desenharEscalando() {
+    const { d, u, virada, beirada, impulso, semToque } = escalada;
+    const suave = (k) => k * k * (3 - 2 * k);
+    const D = TAMANHO_BICHO * s;
+    const pad = (animal.groundPadPx / animal.tamanhoSprite) * D;
+    let emPe = suave(Math.min(limitar(u / GRUDADO, 0, 1), virada)); // 0 = no chão, 1 = de pé na pedra
+    let px = d.x - ENCOSTA * (1 - emPe);
+    let py = u;
+    if (beirada >= 0) {
+      const k = suave(beirada);
+      emPe = 1 - k;
+      px = d.x + PASSA_BEIRADA * k;
+      py = d.altura + Math.sin(Math.PI * k) * 26;
+    }
+    const figura = img(animal.sprites.walk[Math.floor(bicho.passo) % animal.sprites.walk.length]);
+    if (!figura) return;
+    // Esperando o toque, ele balança um tiquinho
+    const balanco = beirada < 0 && impulso <= 0 && semToque > 0.4 ? Math.sin(tempo * 5) * 0.025 : 0;
+    ctx.save();
+    ctx.translate(X(px), Y(py));
+    ctx.rotate((-Math.PI / 2) * emPe + balanco);
+    ctx.drawImage(figura, -D / 2, -D + pad, D, D);
+    ctx.restore();
+  }
+
   // Estrelinhas girando em cima da cabeça depois da batida
   function desenharTontura(src, cx, base, D, pad) {
     const alto = altoDaCabeca(src);
@@ -2140,7 +2541,7 @@ function iniciarPasto(raiz) {
     particulas.forEach((p) => {
       if (!quais(p)) return;
       const px = X(p.x);
-      const py = Y(p.y);
+      const py = naTela((p.base || 0) + p.y);
       if (px < -20 || px > W + 20 || py > H + 20) return;
       ctx.fillStyle = p.cor;
       if (p.tipo === "poeira") {
@@ -2203,6 +2604,7 @@ function iniciarPasto(raiz) {
     if (fase !== "jogando") return;
     if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
       e.preventDefault();
+      teclas.cima = true;
       if (!e.repeat) pedirPulo();
     } else if (e.code === "ArrowRight" || e.code === "KeyD") {
       e.preventDefault();
@@ -2211,11 +2613,14 @@ function iniciarPasto(raiz) {
   }
   function teclaSubiu(e) {
     if (e.code === "ArrowRight" || e.code === "KeyD") teclas.direita = false;
+    if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") teclas.cima = false;
   }
   // Saiu da janela (ou trocou de aba) segurando: solta tudo, para o bicho não sair correndo sozinho
   function soltarTudo() {
     apertos.clear();
+    apertosPular.clear();
     teclas.direita = false;
+    teclas.cima = false;
   }
   window.addEventListener("keydown", teclaDesceu);
   window.addEventListener("keyup", teclaSubiu);
@@ -2227,7 +2632,10 @@ function iniciarPasto(raiz) {
     if (fase !== "jogando") return;
     apertos.add(e.pointerId);
   };
-  const soltarCorrer = (e) => apertos.delete(e.pointerId);
+  const soltarCorrer = (e) => {
+    apertos.delete(e.pointerId);
+    apertosPular.delete(e.pointerId);
+  };
   correrBtn.onpointerup = soltarCorrer;
   correrBtn.onpointerleave = soltarCorrer;
   correrBtn.onpointercancel = soltarCorrer;
@@ -2238,6 +2646,8 @@ function iniciarPasto(raiz) {
 
   pularBtn.onpointerdown = (e) => {
     e.preventDefault();
+    if (fase !== "jogando") return;
+    apertosPular.add(e.pointerId);
     pedirPulo();
   };
   pularBtn.oncontextmenu = semMenu;
@@ -2343,6 +2753,7 @@ function iniciarPasto(raiz) {
     voltaMapaBtn.onclick = null;
     niveisEl.removeAttribute("style");
     pularBtn.classList.remove("chamando");
+    delete pularBtn.dataset.modo;
     correrBtn.classList.remove("chamando", "segurando");
     correrBtn.style.removeProperty("--vel");
     delete correrBtn.dataset.ritmo;

@@ -245,6 +245,17 @@ export function criarMusica() {
       tom(t, 90, { tipo: "triangle", vol: 0.14, dur: 0.3, ate: 520 });
       [0, 1, 2].forEach((k) => tom(t + 0.3 + k * 0.09, 900 - k * 130, { vol: 0.13 - k * 0.035, dur: 0.1, ate: 1100 - k * 130 }));
     },
+    // Um "toc" do casco na pedra e uma notinha que sobe junto com o bicho (`quanto` vai de 0 a 1)
+    escalar(t, quanto = 0) {
+      const notas = [72, 74, 76, 79, 81, 84, 86, 88];
+      xilofone(t, notas[Math.round(limitar(quanto, 0, 1) * (notas.length - 1))], 0.22);
+      tom(t, 420, { tipo: "triangle", vol: 0.16, dur: 0.07, ate: 230 });
+      ruido(t, { vol: 0.1, dur: 0.04, corte: 1500 });
+    },
+    // Chegou em cima do paredão
+    topo(t) {
+      [79, 84, 91].forEach((m, k) => xilofone(t + k * 0.08, m, 0.24));
+    },
     // Arpejo brilhante de acerto
     letra(t) {
       [84, 88, 91, 96].forEach((m, k) => xilofone(t + k * 0.07, m, 0.24));
@@ -287,9 +298,9 @@ export function criarMusica() {
     },
   };
 
-  function efeito(nome) {
+  function efeito(nome, quanto) {
     if (!pronto() || !EFEITOS[nome]) return;
-    EFEITOS[nome](ac.currentTime + 0.01);
+    EFEITOS[nome](ac.currentTime + 0.01, quanto);
   }
 
   // ---------- Gravações (o "muuu") ----------

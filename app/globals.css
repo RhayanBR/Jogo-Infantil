@@ -4149,15 +4149,53 @@ body.luvinha .monstrinho .trocar-monstro {
   display: flex;
 }
 
+/* No paredão da montanha o PULAR vira ESCALAR, com o dedinho tocando sem parar */
+.corrida-pasto .pasto-pular > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.corrida-pasto .pasto-pular .para-escalar,
+.corrida-pasto .pasto-pular[data-modo="escalar"] .para-pular {
+  display: none;
+}
+
+.corrida-pasto .pasto-pular[data-modo="escalar"] .para-escalar {
+  display: flex;
+  font-size: 0.86em;
+}
+
+.corrida-pasto .pasto-pular[data-modo="escalar"] {
+  --beirada: #1257a0;
+  background: radial-gradient(circle at 35% 30%, #7fd3ff, #1e88e5 70%);
+}
+
+.corrida-pasto .pasto-pular .para-escalar .seta {
+  font-size: 2em;
+  animation: pasto-dedinho 0.32s ease-in-out infinite alternate;
+}
+
+@keyframes pasto-dedinho {
+  from {
+    transform: translateY(0.18em);
+  }
+  to {
+    transform: translateY(-0.12em) scale(0.92);
+  }
+}
+
 .corrida-pasto .pasto-pular {
   right: max(18px, env(safe-area-inset-right));
+  --beirada: #2e7d32;
   background: radial-gradient(circle at 35% 30%, #9be77b, #43a047 70%);
-  box-shadow: 0 7px 0 #2e7d32, 0 10px 18px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 7px 0 var(--beirada), 0 10px 18px rgba(0, 0, 0, 0.25);
 }
 
 .corrida-pasto .pasto-pular:active {
   transform: translateY(5px);
-  box-shadow: 0 2px 0 #2e7d32;
+  box-shadow: 0 2px 0 var(--beirada);
 }
 
 /* Vem um obstáculo e ela ainda não pulou: o botão chama */
@@ -4168,7 +4206,7 @@ body.luvinha .monstrinho .trocar-monstro {
 @keyframes pasto-chamar {
   to {
     transform: scale(1.12);
-    box-shadow: 0 7px 0 #2e7d32, 0 0 0 10px rgba(255, 255, 255, 0.6);
+    box-shadow: 0 7px 0 var(--beirada), 0 0 0 10px rgba(255, 255, 255, 0.6);
   }
 }
 
@@ -4362,13 +4400,13 @@ body.luvinha .monstrinho .trocar-monstro {
 
 /* ---- Mapa das fases: cada cartão é uma janelinha para o cenário da fase ---- */
 .corrida-pasto .pasto-mapa {
-  --lado: min(13rem, 21vw, 60vh);
+  --lado: min(13rem, 16.6vw, 60vh);
   position: absolute;
   inset: 0;
   z-index: 10;
   display: none;
-  grid-template-columns: repeat(4, var(--lado));
-  gap: min(1.6rem, 2.5vw);
+  grid-template-columns: repeat(5, var(--lado));
+  gap: min(1.6rem, 2.2vw);
   align-content: center;
   justify-content: center;
   background: rgba(255, 255, 255, 0.3);
@@ -4521,12 +4559,18 @@ body.luvinha .monstrinho .trocar-monstro {
   }
 }
 
-/* Em pé: 2 em cima e 2 embaixo */
+/* Em pé: de 2 em 2, e a última sozinha no meio */
 @media (orientation: portrait) {
   .corrida-pasto .pasto-mapa {
-    --lado: min(17rem, 39vw, 30vh);
+    --lado: min(17rem, 39vw, 20vh);
     grid-template-columns: repeat(2, var(--lado));
-    gap: min(2.2rem, 7vw);
+    gap: min(1.8rem, 6vw, 3vh);
+    padding-top: 4.4rem; /* a casinha e o som ficam em cima */
+  }
+
+  .corrida-pasto .pasto-mapa .pasto-fase:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    justify-self: center;
   }
 
   /* Os níveis ficam um embaixo do outro */

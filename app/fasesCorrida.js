@@ -7,7 +7,10 @@
 //   pelo menos 500, 600 e 700 entre os obstáculos. Depois de uma flor pula-pula, 600, 700 e 800;
 // - letra com y 85 ela pega andando (deixar 320 longe dos obstáculos); com y 230, em cima de um
 //   obstáculo, só pulando;
-// - letra com y 330, um pouquinho depois de uma flor pula-pula, ela pega voando.
+// - letra com y 330, um pouquinho depois de uma flor pula-pula, ela pega voando;
+// - paredão (`degraus`) com pelo menos 260 de altura (menos que isso ela passa pulando, sem escalar),
+//   350 depois de um obstáculo e 600 antes do próximo. Letra no paredão: x 70 antes dele e y entre
+//   230 e a altura dele. O y é sempre contado do chão onde a coisa está.
 
 // O que muda de um nível para o outro. `vista`: a câmera se afasta um pouco, para ela ver o
 // obstáculo chegando com tempo de pular mesmo correndo mais
@@ -22,6 +25,7 @@ export const NIVEIS_CORRIDA = [
  * @property {string} id
  * @property {string} nome             só para leitor de tela (a criança ainda não lê)
  * @property {string} figura           emoji do cartão e da festa ("" = usa o desenho do bicho)
+ * @property {string} [figuraDaPalavra] emoji da festa, quando não é o mesmo do cartão
  * @property {string | null} palavra   em maiúsculas (null = a palavra do bicho)
  * @property {string[] | null} silabas a palavra separada em sílabas (null = as do bicho)
  * @property {string | null} fala      a palavra falada na festa, igual à chave da gravação (null = a do bicho)
@@ -32,6 +36,7 @@ export const NIVEIS_CORRIDA = [
 /**
  * @typedef {Object} Percurso
  * @property {[string, number][]} obstaculos  [tipo, x] (os tipos estão em OBSTACULOS, em pasto.js)
+ * @property {[number, number][]} [degraus]  [x, altura] dos paredões para escalar (a bandeira fica lá em cima)
  * @property {number[]} pulapulas      x das flores pula-pula
  * @property {[number, number][]} letras      [x, y] de cada letra da palavra, em ordem
  * @property {number} bandeira         x do mastro
@@ -47,7 +52,7 @@ export const NIVEIS_CORRIDA = [
  * @property {[string, string]} terra   em cima e embaixo
  * @property {string} pedrinha
  * @property {string} sombra            véu por cima do fundo, para escurecer a noite ("" = nenhum)
- * @property {string[]} enfeites        "flores", "borboletas", "trigo", "estrelas", "vagalumes"
+ * @property {string[]} enfeites        "flores", "borboletas", "trigo", "estrelas", "vagalumes", "montanhas", "neve"
  */
 
 /** @type {FaseCorrida[]} */
@@ -205,6 +210,49 @@ export const FASES_CORRIDA = [
         pulapulas: [2850, 5350],
         letras: [[780, 85], [2990, 330], [5490, 330]],
         bandeira: 7750,
+      },
+    ],
+  },
+  {
+    id: "montanha",
+    nome: "Montanha de escalar",
+    figura: "🏔️",
+    figuraDaPalavra: "❄️",
+    palavra: "NEVE",
+    silabas: ["NE", "VE"],
+    fala: "Neve!",
+    cenario: {
+      ceu: ["#64b5f0", "#e6f4ff"],
+      astro: "sol",
+      nuvem: "rgba(255, 255, 255, 0.95)",
+      morros: ["#b4cfe2", "#8fbba6"],
+      grama: ["#6aa84f", "#a0cf6b"],
+      terra: ["#a3acc0", "#6d7892"],
+      pedrinha: "rgba(50, 60, 90, 0.28)",
+      sombra: "",
+      enfeites: ["montanhas", "neve"],
+    },
+    niveis: [
+      {
+        degraus: [[1250, 260], [2600, 300], [4000, 340]],
+        obstaculos: [["pedra", 1950], ["boneco", 3300]],
+        pulapulas: [],
+        letras: [[720, 85], [2530, 250], [3300, 230], [3930, 290]],
+        bandeira: 4600,
+      },
+      {
+        degraus: [[1200, 280], [2500, 320], [3900, 300], [5200, 380]],
+        obstaculos: [["tronco", 1850], ["boneco", 3150], ["bola", 4550]],
+        pulapulas: [],
+        letras: [[700, 85], [2430, 270], [3150, 230], [5130, 320]],
+        bandeira: 5850,
+      },
+      {
+        degraus: [[1150, 300], [2550, 360], [4000, 320], [6150, 440]],
+        obstaculos: [["bola", 1800], ["pedra", 3250], ["boneco", 4700], ["bola", 5450]],
+        pulapulas: [],
+        letras: [[680, 85], [2480, 300], [4700, 230], [6080, 380]],
+        bandeira: 6850,
       },
     ],
   },

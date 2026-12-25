@@ -7,10 +7,12 @@ import { somLigado, alternarSom, aoMudarSom } from "./som-ligado";
 import { criarMusica } from "./musicaCorrida";
 
 // "Corrida no pasto": um joguinho de correr e pular visto de lado, bem simplesinho.
-// Ela escolhe o bicho (por enquanto só a vaca) e SEGURA o botão CORRER (ou a setinha → / D) para ele
+// Ela escolhe o bicho (a vaca ou o cavalo) e SEGURA o botão CORRER (ou a setinha → / D) para ele
 // andar: primeiro devagar, depois trotando e, segurando bastante, correndo rápido. Soltou, ele vai
-// parando. Mal parou, ele faz um cocô (e o montinho fica no pasto); na parada seguinte solta um pum
-// e faz o som dele ("muuu"), e vai alternando. Depois da gracinha, fica pastando. Para pular os fardos, cercas e poças ela toca em PULAR (ou espaço/setinha para cima).
+// parando. Mal parou, ele faz uma gracinha, e na parada seguinte faz a outra: a vaca faz um cocô (e o
+// montinho fica no pasto) ou solta um pum e muge; o cavalo dá um coice ou empina e relincha. Depois da
+// gracinha, a vaca fica pastando. Para pular os fardos, cercas e poças ela toca em PULAR (ou
+// espaço/setinha para cima).
 // Se bater, o bicho cai de um jeito engraçado, fica tontinho e levanta: não tem "perdeu".
 // Pelo caminho ficam as letras do nome do bicho (V-A-C-A); a que passar sem ela pegar volta mais
 // para a frente, então a palavra sempre se completa. No fim tem um mastro com bandeira (quanto mais
@@ -129,7 +131,7 @@ export default function Pasto() {
 // LARGURA_VISTA de largura (o que for menor manda, para caber no celular em pé e deitado).
 const ALTURA_VISTA = 560;
 const LARGURA_VISTA = 470; // no celular em pé é a largura que manda: assim a vaca não fica pequenininha
-const TAMANHO_BICHO = 190; // lado do sprite desenhado
+const TAMANHO_BICHO = 190; // lado do sprite desenhado (vezes a `escala` do bicho)
 const METADE_BICHO = 18; // metade da largura do "corpo" que bate nos obstáculos (pequena: é para ser fácil)
 
 // Velocidades (unidades por segundo). Segurando CORRER ela passa por caminhada → trote → corrida.
@@ -156,6 +158,10 @@ const PULO_FLOR_FRENTE = 120;
 const ALCANCE_FLOR = 42; // pisou perto do meio da flor: pula
 const COYOTE = 0.15; // ainda pode pular logo depois de sair do chão
 const LEMBRA_PULO = 0.15; // se ela tocar um tiquinho antes de cair, pula quando encostar no chão
+const VEL_GALOPE = 180; // daqui para cima, o bicho que tem galope galopa
+const PASSO_DO_GALOPE = 0.65; // cada galope anda mais que um passo: os quadros dele trocam mais devagar
+const CASCOS_ANDANDO = [0, 4]; // em quais quadros o casco faz "poc"
+const CASCOS_GALOPANDO = [1, 2, 4]; // po-co-tó
 const QPS_TROTE = 9; // quadros por segundo da caminhada no trote; os 8 quadros andam junto com a velocidade
 const INCLINA_MAX = 0.06; // correndo no máximo, o bicho inclina um pouquinho para a frente (~3,4°)
 
@@ -164,14 +170,20 @@ const QUADROS_BATEU = [0.16, 0.24, 0.42, 0.3];
 const DURA_BATEU = QUADROS_BATEU.reduce((a, b) => a + b, 0);
 const TREMOR = 0.35; // a câmera treme um tiquinho na batida
 
-// Parada: mal parou, faz uma gracinha (uma vez cocô, na outra pum e "muuu") e depois pasta
+// Parada: mal parou, faz uma gracinha (uma vez uma, na outra vez a outra) e depois pasta
 const RESPIRA = 2.5; // até aqui só respira
 const GRACINHA_APOS = 0.7; // parou de correr: a gracinha vem logo
 const GRACINHA_NO_COMECO = 3; // antes de correr a primeira vez, dá um tempinho para ela olhar a tela
 const GRACINHA_ESPERA = 8; // continuou parada: tempo até a próxima gracinha
 const ESPERA_A_VOZ = 5; // a gracinha espera a voz terminar, mas não mais que isto
-const QUADROS_COCO = [0.4, 0.95, 0.5]; // agacha, faz força (o som), alívio (cai o montinho)
-const QUADROS_PUM = [0.4, 0.95, 2.5]; // agacha, solta o pum, levanta a cabeça e muge
+// As gracinhas que existem (cada bicho diz quais são as dele em animaisCorrida.js). `quadros` é quanto
+// tempo fica em cada desenho; `chama`: no terceiro ele faz o som dele ("muuu", relincho).
+const GRACINHAS = {
+  coco: { sprites: "coco", quadros: [0.4, 0.95, 0.5] }, // agacha, faz força (o som), alívio (cai o montinho)
+  pum: { sprites: "coco", quadros: [0.4, 0.95, 2.5], chama: true }, // agacha, solta o pum, levanta a cabeça e muge
+  coice: { sprites: "coice", quadros: [0.4, 0.12, 0.55, 0.4] }, // prepara, impulso, pernas lá atrás, pousa
+  empinar: { sprites: "empinar", quadros: [0.35, 0.2, 2.2, 0.35], chama: true }, // agacha, sobe, relincha em pé, desce
+};
 // Os pulinhos que o pum faz ela dar: [começo, duração, altura], junto com os três "prrrt" do som
 const PULINHOS_PUM = [
   [0, 0.2, 5],
@@ -293,6 +305,12 @@ function quadroDaSequencia(duracoes, t) {
 // Monta o caminho de um nível: paredões, obstáculos, flores pula-pula, letras, mastro e celeiro.
 // `alto` é a altura do chão onde a coisa está (0 no pasto; na montanha, cada paredão sobe mais).
 function montarCaminho(percurso, palavra) {
+  // Se a palavra do bicho é mais comprida que VACA, entram os lugares a mais, na ordem do caminho
+  const lugares = [...percurso.letras];
+  if (palavra.length > lugares.length) {
+    lugares.push(...(percurso.maisLetras || []).slice(0, palavra.length - lugares.length));
+    lugares.sort((a, b) => a[0] - b[0]);
+  }
   const degraus = [];
   const patamares = [{ de: -Infinity, ate: Infinity, alto: 0 }];
   let topo = 0;
@@ -306,7 +324,7 @@ function montarCaminho(percurso, palavra) {
   const altoEm = (x) => patamares.find((p) => x < p.ate).alto;
   const obstaculos = percurso.obstaculos.map(([tipo, x]) => ({ tipo, x, x0: x, alto: altoEm(x), volta: 0, ...OBSTACULOS[tipo], passou: false, caindo: 0 }));
   const pulapulas = percurso.pulapulas.map((x) => ({ x, usada: -10 }));
-  const letras = [...palavra].map((letra, i) => ({ letra, i, x: percurso.letras[i][0], y: percurso.letras[i][1], alto: altoEm(percurso.letras[i][0]), pega: false, voltou: 0 }));
+  const letras = [...palavra].map((letra, i) => ({ letra, i, x: lugares[i][0], y: lugares[i][1], alto: altoEm(lugares[i][0]), pega: false, voltou: 0 }));
   const bandeira = percurso.bandeira;
   const celeiro = bandeira + 250; // borda esquerda da imagem do celeiro (pertinho: ela não espera muito)
   return { degraus, patamares, altoEm, topo, obstaculos, pulapulas, letras, bandeira, celeiro, fim: celeiro + CELEIRO + 40 };
@@ -617,6 +635,7 @@ function iniciarPasto(raiz) {
   let inclinacao = 0; // correndo rápido, o bicho inclina para a frente
   let poeira = 0; // acumula a poeirinha que sai dos cascos
   let ultimoQuadro = 0; // para tocar o poc-poc quando o casco encosta no chão
+  let galopando = false;
   // Parada: há quanto tempo, e o que ela está fazendo (pastando / a gracinha)
   let parado = 0;
   let pastaDesde = -1;
@@ -624,8 +643,8 @@ function iniciarPasto(raiz) {
   let gracinha = -1; // segundos desde que começou a gracinha (-1 = não está fazendo)
   let gracinhaQuadro = -1;
   let gracinhaEm = 0; // continuando parada, a próxima só quando `parado` chegar aqui
-  let soPum = false; // a gracinha de agora é o pum com "muuu" (e não o cocô)
-  let vezDoPum = false; // qual é a próxima
+  let qualGracinha = ""; // qual das GRACINHAS está fazendo
+  let vezDaGracinha = 0; // qual é a próxima (posição em animal.gracinhas)
   let nuvem = 0; // acumula a nuvenzinha do pum
   let escalada = null; // grudado no paredão: { d, u: altura, impulso, semToque, virada, beirada }
   let ensinouEscalar = false; // a voz explica só no primeiro paredão de cada nível
@@ -634,6 +653,7 @@ function iniciarPasto(raiz) {
   const apertos = new Set(); // dedos (ou mouse) segurando CORRER agora
   const segurandoCorrer = () => apertos.size > 0 || teclas.direita;
   const apertosPular = new Set(); // e segurando PULAR (só faz diferença na escalada)
+  const tamanhoDoBicho = () => TAMANHO_BICHO * animal.escala;
   const segurandoPular = () => apertosPular.size > 0 || teclas.cima;
 
   // A fase fica num data-fase (e não numa classe) para não esbarrar nas classes de outros jogos
@@ -713,10 +733,10 @@ function iniciarPasto(raiz) {
     const guardadas = lerEstrelas();
     const quantas = NIVEIS_CORRIDA.map((_, n) => guardadas[chaveDoNivel(etapa, n)] || 0);
     const falta = quantas.indexOf(0);
-    const { idle, walk, jump } = animal.sprites; // parada, andando e voando: ela entende sem ler
+    const { idle, walk, jump, galope } = animal.sprites; // parado, andando e voando (ou galopando): ela entende sem ler
     cartoesNivel.forEach((c, n) => {
       c.classList.toggle("chamando", n === falta);
-      c.querySelector(".figura").src = [idle, walk[2], jump][n];
+      c.querySelector(".figura").src = [idle, walk[2], galope ? galope[3] : jump][n];
       c.querySelector(".estrelinhas").textContent = "★".repeat(quantas[n]) + "☆".repeat(3 - quantas[n]);
     });
     mudarFase("niveis");
@@ -745,7 +765,8 @@ function iniciarPasto(raiz) {
     tremor = 0;
     inclinacao = 0;
     ultimoQuadro = 0;
-    vezDoPum = false; // cada nível começa pelo cocô
+    galopando = false;
+    vezDaGracinha = 0; // cada nível começa pela primeira
     pararDeComer();
     soltarTudo();
     largarParedao();
@@ -759,7 +780,7 @@ function iniciarPasto(raiz) {
     raiz.style.setProperty("--cor", animal.corDestaque);
     mudarFase("jogando");
     musica.tocar();
-    musica.carregar(animal.audioSom[0]); // o "muuu" já fica pronto para a hora da gracinha
+    musica.carregar(animal.audioSom[0]); // o som do bicho já fica pronto para a hora da gracinha
   }
 
   // ---------- Pulo (com "coyote time" e o toque guardado um tiquinho antes de cair) ----------
@@ -798,6 +819,7 @@ function iniciarPasto(raiz) {
     bicho.noChao = false;
     pedidoDePulo = -1;
     inclinacao = 0;
+    galopando = false; // lá em cima ele recomeça andando
     pararDeComer();
     // Sobe sozinho até ficar de pé na pedra: assim dá para ver que é para escalar
     escalada = { d, u: bicho.h, impulso: Math.max(0, GRUDADO - bicho.h), semToque: 1, virada: 0, beirada: -1 };
@@ -937,7 +959,7 @@ function iniciarPasto(raiz) {
     }
   }
 
-  // ---------- Parada: faz cocô (ou solta pum e muge), respira e pasta ----------
+  // ---------- Parada: faz uma gracinha, respira e pasta ----------
   function pararDeComer() {
     parado = 0;
     pastaDesde = -1;
@@ -964,22 +986,17 @@ function iniciarPasto(raiz) {
       gracinha = 0;
       gracinhaQuadro = -1;
       nuvem = 0;
-      soPum = vezDoPum || montinhosNaTela() >= MAX_MONTINHOS;
+      qualGracinha = animal.gracinhas[vezDaGracinha];
+      if (qualGracinha === "coco" && montinhosNaTela() >= MAX_MONTINHOS) qualGracinha = "pum";
     }
     if (gracinha >= 0) {
       gracinha += dt;
-      const q = quadroDaSequencia(soPum ? QUADROS_PUM : QUADROS_COCO, gracinha);
+      const q = quadroDaSequencia(GRACINHAS[qualGracinha].quadros, gracinha);
       if (q !== gracinhaQuadro && q >= 0) {
         gracinhaQuadro = q;
-        if (q === 1) musica.efeito("pum");
-        // A vez só passa quando ela fez mesmo: se saiu correndo no meio, na próxima parada tenta de novo
-        if (q === 2) {
-          if (soPum) musica.gravacao(animal.audioSom[0]);
-          else soltarMontinho();
-          vezDoPum = !soPum;
-        }
+        mudouAGracinha(q);
       }
-      if (soPum && q === 1) soltarNuvem(dt);
+      if (qualGracinha === "pum" && q === 1) soltarNuvem(dt);
       if (q < 0) {
         gracinha = -1;
         gracinhaQuadro = -1;
@@ -990,7 +1007,7 @@ function iniciarPasto(raiz) {
       return;
     }
 
-    if (parado >= RESPIRA) {
+    if (parado >= RESPIRA && animal.sprites.pasta) {
       if (pastaDesde < 0) pastaDesde = tempo;
       const e = tempo - pastaDesde;
       const k = quadroDaSequencia(QUADROS_PASTA, (e - PASTA_ABAIXA) % CICLO_PASTA);
@@ -1006,9 +1023,48 @@ function iniciarPasto(raiz) {
     }
   }
 
+  // O que acontece (som, montinho, terra voando) quando a gracinha passa para o desenho `q`
+  function mudouAGracinha(q) {
+    if (q === 1) {
+      if (qualGracinha === "coco" || qualGracinha === "pum") musica.efeito("pum");
+      if (qualGracinha === "coice") {
+        musica.efeito("coice");
+        soltarTerra();
+      }
+    }
+    if (q === 2) {
+      if (GRACINHAS[qualGracinha].chama) musica.gravacao(animal.audioSom[0]);
+      if (qualGracinha === "coco") soltarMontinho();
+      // A vez só passa quando ele fez mesmo: se saiu correndo no meio, na próxima parada tenta de novo
+      vezDaGracinha = (animal.gracinhas.indexOf(qualGracinha) + 1) % animal.gracinhas.length;
+    }
+    // Os cascos batem no chão quando ele volta do coice ou de empinar
+    if (q === 3) {
+      musica.passo(0, 1);
+      depois(() => musica.passo(1, 1), 70);
+    }
+  }
+
+  // Terra e capim que as patas de trás jogam para longe no coice
+  function soltarTerra() {
+    const { terra } = cenario();
+    for (let k = 0; k < 12; k++) {
+      particulas.push({
+        tipo: k % 3 === 0 ? "capim" : "lama",
+        x: bicho.x - (0.18 + Math.random() * 0.12) * tamanhoDoBicho(),
+        y: 4 + Math.random() * 10,
+        vx: -90 - Math.random() * 170,
+        vy: 110 + Math.random() * 190,
+        vida: 0.9,
+        giro: Math.random() * 6,
+        cor: k % 3 === 0 ? CORES_CAPIM[k % CORES_CAPIM.length] : terra[k % 2],
+      });
+    }
+  }
+
   // O montinho cai de trás do bicho e fica no pasto (quando ela voltar a correr, ele fica para trás)
   function soltarMontinho() {
-    let x = bicho.x - 0.28 * TAMANHO_BICHO;
+    let x = bicho.x - 0.28 * tamanhoDoBicho();
     for (let k = 0; k < 6 && montinhos.some((m) => Math.abs(m.x - x) < 26); k++) x -= 30;
     // Pertinho da beirada do paredão, ele cai lá embaixo
     const base = nivel.altoEm(x);
@@ -1022,8 +1078,8 @@ function iniciarPasto(raiz) {
     for (; nuvem >= 1; nuvem--) {
       particulas.push({
         tipo: "poeira",
-        x: bicho.x - 0.36 * TAMANHO_BICHO + (Math.random() - 0.5) * 10,
-        y: 0.3 * TAMANHO_BICHO + (Math.random() - 0.5) * 14,
+        x: bicho.x - 0.36 * tamanhoDoBicho() + (Math.random() - 0.5) * 10,
+        y: 0.3 * tamanhoDoBicho() + (Math.random() - 0.5) * 14,
         vx: -70 - Math.random() * 60,
         vy: 6 + Math.random() * 34,
         vida: 1,
@@ -1036,16 +1092,16 @@ function iniciarPasto(raiz) {
 
   // Quanto o pum levanta o bicho do chão agora (só no desenho: ele continua "no chão")
   function pulinhoDoPum() {
-    if (gracinha < 0 || !soPum) return 0;
-    const t = gracinha - QUADROS_PUM[0];
+    if (gracinha < 0 || qualGracinha !== "pum") return 0;
+    const t = gracinha - GRACINHAS.pum.quadros[0];
     const p = PULINHOS_PUM.find(([comeco, dura]) => t >= comeco && t < comeco + dura);
     return p ? p[2] * Math.sin((Math.PI * (t - p[0])) / p[1]) : 0;
   }
 
   // Pedacinhos de capim: quando ela arranca (saem do chão) e quando mastiga (caem da boca)
   function soltarCapim(mastigando) {
-    const x = bicho.x + (mastigando ? 0.36 : 0.34) * TAMANHO_BICHO;
-    const y = mastigando ? 0.2 * TAMANHO_BICHO : 6;
+    const x = bicho.x + (mastigando ? 0.36 : 0.34) * tamanhoDoBicho();
+    const y = mastigando ? 0.2 * tamanhoDoBicho() : 6;
     for (let k = 0; k < (mastigando ? 3 : 5); k++) {
       particulas.push({
         tipo: "capim",
@@ -1323,7 +1379,7 @@ function iniciarPasto(raiz) {
     // Música: o andamento acompanha o bicho e ela abaixa quando alguém fala
     const andando = escalada ? 130 : bicho && (fase === "jogando" || fase === "celeiro") ? Math.abs(bicho.vx) : 0;
     musica.ritmo(bpmDaVelocidade(andando) + NIVEIS_CORRIDA[nivelN].bpm * limitar(andando / VEL_MAX, 0, 1));
-    musica.abaixar(falandoAgora() || gracinha >= 0); // na gracinha também, para dar para ouvir o pum e o "muuu"
+    musica.abaixar(falandoAgora() || gracinha >= 0); // na gracinha também, para dar para ouvir o pum, o "muuu" e o relincho
     musica.atualizar();
   }
 
@@ -1347,15 +1403,23 @@ function iniciarPasto(raiz) {
     }
   }
 
-  // Os 8 quadros da caminhada andam junto com a velocidade (quanto mais rápido, mais quadros por
-  // segundo) e o casco faz "poc" quando encosta no chão (quadros 0 e 4)
+  // Os quadros da caminhada (ou do galope) andam junto com a velocidade (quanto mais rápido, mais
+  // quadros por segundo) e o casco faz "poc" quando encosta no chão
   function avancarPasso(dt, vezes = 1) {
-    bicho.passo += dt * QPS_TROTE * (bicho.vx / VEL_TROTE) * vezes;
+    // Para voltar a andar precisa ficar um pouco mais lento: assim não fica trocando no limite
+    const rapido = !!animal.sprites.galope && bicho.vx > (galopando ? VEL_GALOPE - 25 : VEL_GALOPE);
+    if (rapido !== galopando) {
+      galopando = rapido;
+      bicho.passo = 0;
+      ultimoQuadro = 0;
+    }
+    bicho.passo += dt * QPS_TROTE * (bicho.vx / VEL_TROTE) * vezes * (galopando ? PASSO_DO_GALOPE : 1);
     const q = Math.floor(bicho.passo);
     if (q !== ultimoQuadro) {
       ultimoQuadro = q;
-      const f = q % 8;
-      if (f === 0 || f === 4) musica.passo(f === 0 ? 0 : 1, limitar(0.45 + bicho.vx / VEL_MAX / 1.8, 0.45, 1));
+      const cascos = galopando ? CASCOS_GALOPANDO : CASCOS_ANDANDO;
+      const qual = cascos.indexOf(q % (galopando ? animal.sprites.galope : animal.sprites.walk).length);
+      if (qual >= 0) musica.passo(qual % 2, limitar(0.45 + bicho.vx / VEL_MAX / 1.8, 0.45, 1));
     }
   }
 
@@ -1424,7 +1488,7 @@ function iniciarPasto(raiz) {
       for (; poeira >= 1; poeira--) {
         particulas.push({
           tipo: "poeira",
-          x: bicho.x - 0.2 * TAMANHO_BICHO + (Math.random() - 0.5) * 24,
+          x: bicho.x - 0.2 * tamanhoDoBicho() + (Math.random() - 0.5) * 24,
           y: 3 + Math.random() * 6,
           vx: -30 - Math.random() * 50,
           vy: 25 + Math.random() * 35,
@@ -2406,7 +2470,7 @@ function iniciarPasto(raiz) {
     if (!montinhos.length || !animal.sprites || !animal.sprites.cocoItem) return;
     const figura = img(animal.sprites.cocoItem);
     if (!figura) return;
-    const fator = (TAMANHO_BICHO / animal.tamanhoSprite) * (animal.cocoItemEscala || 1) * s;
+    const fator = (tamanhoDoBicho() / animal.tamanhoSprite) * (animal.cocoItemEscala || 1) * s;
     const D = (animal.cocoItemTamanho || 128) * fator;
     const pad = (animal.cocoItemPadPx || 13) * fator;
     montinhos.forEach((m) => {
@@ -2446,7 +2510,7 @@ function iniciarPasto(raiz) {
 
   function desenharBicho() {
     const sp = animal.sprites;
-    const D = TAMANHO_BICHO * s;
+    const D = tamanhoDoBicho() * s;
     const pad = (animal.groundPadPx / animal.tamanhoSprite) * D;
     const cx = X(bicho.x);
     const base = Y(bicho.h); // onde ficam os cascos
@@ -2470,13 +2534,16 @@ function iniciarPasto(raiz) {
       // No jump.png os cascos já estão jumpLiftPx acima da linha do chão: desconta, para não dar tranco
       lift = (animal.jumpLiftPx / animal.tamanhoSprite) * D;
     } else if (jogando && gracinha >= 0 && gracinhaQuadro >= 0) {
-      src = quadroDe(sp.coco, gracinhaQuadro, sp.idle);
+      const { sprites, chama } = GRACINHAS[qualGracinha];
+      src = quadroDe(sp[sprites], gracinhaQuadro, sp.idle);
       lift = -pulinhoDoPum() * s;
-      if (soPum && gracinhaQuadro === 2) escalaY = 1 + 0.012 * Math.sin(tempo * 24); // treme um tiquinho mugindo
+      if (chama && gracinhaQuadro === 2) escalaY = 1 + 0.012 * Math.sin(tempo * 24); // treme um tiquinho mugindo
     } else if (jogando && pastaQuadro >= 0) src = quadroDe(sp.pasta, pastaQuadro, sp.idle);
     else if (fase === "bandeira" || bicho.vx < 3) {
       src = sp.idle;
       escalaY = 1 + 0.014 * Math.sin(tempo * 2.4); // respirando
+    } else if (galopando) {
+      src = sp.galope[Math.floor(bicho.passo) % sp.galope.length]; // o galope já se inclina sozinho
     } else {
       src = sp.walk[Math.floor(bicho.passo) % sp.walk.length];
       angulo = inclinacao;
@@ -2500,7 +2567,7 @@ function iniciarPasto(raiz) {
   function desenharEscalando() {
     const { d, u, virada, beirada, impulso, semToque } = escalada;
     const suave = (k) => k * k * (3 - 2 * k);
-    const D = TAMANHO_BICHO * s;
+    const D = tamanhoDoBicho() * s;
     const pad = (animal.groundPadPx / animal.tamanhoSprite) * D;
     let emPe = suave(Math.min(limitar(u / GRUDADO, 0, 1), virada)); // 0 = no chão, 1 = de pé na pedra
     let px = d.x - ENCOSTA * (1 - emPe);

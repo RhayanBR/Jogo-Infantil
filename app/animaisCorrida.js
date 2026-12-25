@@ -2,21 +2,26 @@
 // Para pôr um bicho novo: renderizar os sprites no Blender (como os da vaca, em
 // public/bichos/<id>/, todos olhando para a DIREITA e com a mesma câmera), medir as linhas do
 // chão e trocar `disponivel` para true. O jogo lê tudo daqui: nada do bicho fica no código do jogo.
+// (Se o nome tiver mais letras que os lugares da fase "pasto", pôr mais em `maisLetras`, em fasesCorrida.js.)
 
 /**
- * Todos os sprites saem da mesma câmera do Blender: o chão (cascos) fica sempre a `groundPadPx`
- * da borda de baixo, então o jogo desenha qualquer um deles no mesmo lugar sem ajustar nada.
- * (No bateu_02 ela está deitada: a barriga fica 1 ou 2 px acima do chão, de propósito.)
+ * Todos os sprites de um bicho saem da mesma câmera do Blender: o chão (cascos) fica sempre a
+ * `groundPadPx` da borda de baixo, então o jogo desenha qualquer um deles no mesmo lugar sem ajustar
+ * nada. (No bateu_02 ele está deitado: a barriga fica 1 ou 2 px acima do chão, de propósito.)
+ * Os que têm "se tiver" são opcionais: cada bicho tem as suas manias.
  * @typedef {Object} SpritesCorrida
  * @property {string[]} walk    quadros da caminhada, em ordem (o jogo repete em ciclo)
+ * @property {string[]} [galope] correndo rápido, se tiver (sem isso, ele só anda mais depressa)
  * @property {string} idle      parado, com as 4 patas no chão
  * @property {string} jump      no ar
  * @property {string} tropeco   tropeção (sobrou da primeira versão; o jogo agora usa `bateu`)
  * @property {string} feliz     comemorando (na tela final)
  * @property {string[]} bateu   bateu ou caiu: susto, desequilíbrio, no chão, levantando
- * @property {string[]} pasta   comendo capim: abaixa, pega, mastiga, volta para o capim
- * @property {string[]} coco    fazendo cocô: agacha, faz força, alívio
- * @property {string} cocoItem  o montinho que fica no chão (PNG pequeno, mesma escala do bicho)
+ * @property {string[]} [pasta] comendo capim, se tiver: abaixa, pega, mastiga, volta para o capim
+ * @property {string[]} [coco]  fazendo cocô, se tiver: agacha, faz força, alívio
+ * @property {string} [cocoItem] o montinho que fica no chão (PNG pequeno, mesma escala do bicho)
+ * @property {string[]} [coice] dando coice, se tiver: prepara, impulso, pernas lá atrás, pousa
+ * @property {string[]} [empinar] empinando, se tiver: agacha, sobe, em pé relinchando, desce
  */
 
 /**
@@ -29,17 +34,21 @@
  * @property {string} figura             imagem do cartão na tela de escolha
  * @property {SpritesCorrida | null} sprites
  * @property {number} tamanhoSprite      lado dos PNGs, em px (são quadrados)
+ * @property {number} escala             tamanho na tela (1 = o da vaca). Se a câmera do Blender precisou abrir mais para
+ *                                       este bicho, compensa aqui: ortho_scale dele ÷ 4,4 (o da vaca)
+ * @property {string[]} gracinhas        o que ele faz quando para, uma de cada vez (GRACINHAS, em pasto.js)
  * @property {number} groundPadPx        px entre a borda de baixo e a linha do chão (cascos) em walk/idle/tropeco
  * @property {number} jumpLiftPx         px que os cascos já ficam acima da linha do chão no jump.png
- * @property {number} cocoItemTamanho    lado do PNG do montinho, em px (mesma escala px/m dos sprites)
- * @property {number} cocoItemPadPx      px entre a borda de baixo do montinho e o chão
- * @property {number} cocoItemEscala     1 = do tamanho de verdade ao lado do bicho; menor = montinho menor
+ * @property {number} [cocoItemTamanho]    lado do PNG do montinho, em px (mesma escala px/m dos sprites)
+ * @property {number} [cocoItemPadPx]      px entre a borda de baixo do montinho e o chão
+ * @property {number} [cocoItemEscala]     1 = do tamanho de verdade ao lado do bicho; menor = montinho menor
  * @property {string[]} audioNome        gravações do nome, na ordem de preferência (se nenhuma existir, a voz fala `nome`)
  * @property {string[]} audioSom         gravações do som do bicho, na ordem de preferência (sem gravação, fica em silêncio)
  * @property {string} corDestaque        cor da bandeira, do cartão e da festa
  */
 
 const vaca = "/bichos/vaca";
+const cavalo = "/bichos/cavalo";
 
 /** @type {AnimalCorrida[]} */
 export const ANIMAIS_CORRIDA = [
@@ -70,6 +79,8 @@ export const ANIMAIS_CORRIDA = [
       coco: [`${vaca}/coco_00.png`, `${vaca}/coco_01.png`, `${vaca}/coco_02.png`],
       cocoItem: `${vaca}/coco_item.png`,
     },
+    escala: 1,
+    gracinhas: ["coco", "pum"],
     tamanhoSprite: 384,
     groundPadPx: 13,
     jumpLiftPx: 47,
@@ -81,7 +92,52 @@ export const ANIMAIS_CORRIDA = [
     audioSom: ["/sons/vaca.mp3"],
     corDestaque: "#e0607e",
   },
-  // Os próximos: aparecem apagadinhos, com cadeado, até ganharem sprites.
+  {
+    id: "cavalo",
+    nome: "Cavalo",
+    palavra: "CAVALO",
+    silabas: ["CA", "VA", "LO"],
+    disponivel: true,
+    figura: `${cavalo}/feliz.png`,
+    sprites: {
+      walk: [
+        `${cavalo}/walk_00.png`,
+        `${cavalo}/walk_01.png`,
+        `${cavalo}/walk_02.png`,
+        `${cavalo}/walk_03.png`,
+        `${cavalo}/walk_04.png`,
+        `${cavalo}/walk_05.png`,
+        `${cavalo}/walk_06.png`,
+        `${cavalo}/walk_07.png`,
+      ],
+      galope: [
+        `${cavalo}/galope_00.png`,
+        `${cavalo}/galope_01.png`,
+        `${cavalo}/galope_02.png`,
+        `${cavalo}/galope_03.png`,
+        `${cavalo}/galope_04.png`,
+        `${cavalo}/galope_05.png`,
+      ],
+      idle: `${cavalo}/idle.png`,
+      jump: `${cavalo}/jump.png`,
+      tropeco: `${cavalo}/tropeco.png`,
+      feliz: `${cavalo}/feliz.png`,
+      bateu: [`${cavalo}/bateu_00.png`, `${cavalo}/bateu_01.png`, `${cavalo}/bateu_02.png`, `${cavalo}/bateu_03.png`],
+      coice: [`${cavalo}/coice_00.png`, `${cavalo}/coice_01.png`, `${cavalo}/coice_02.png`, `${cavalo}/coice_03.png`],
+      empinar: [`${cavalo}/empinar_00.png`, `${cavalo}/empinar_01.png`, `${cavalo}/empinar_02.png`, `${cavalo}/empinar_03.png`],
+    },
+    // O coice e o empinar ocupam mais espaço: a câmera dele abriu até 5,0. Assim ele fica um
+    // pouquinho mais alto que a vaca, como de verdade.
+    escala: 5 / 4.4,
+    gracinhas: ["coice", "empinar"],
+    tamanhoSprite: 384,
+    groundPadPx: 12,
+    jumpLiftPx: 41,
+    audioNome: ["/sounds/corrida/nome-cavalo.mp3"],
+    audioSom: ["/sons/cavalo.mp3"],
+    corDestaque: "#8d6e63",
+  },
+  // O próximo: aparece apagadinho, com cadeado, até ganhar sprites.
   {
     id: "porco",
     nome: "Porco",
@@ -90,6 +146,8 @@ export const ANIMAIS_CORRIDA = [
     disponivel: false,
     figura: "/bichos/porco.png",
     sprites: null,
+    escala: 1,
+    gracinhas: ["coco", "pum"],
     tamanhoSprite: 384,
     groundPadPx: 13,
     jumpLiftPx: 47,
@@ -100,24 +158,6 @@ export const ANIMAIS_CORRIDA = [
     audioSom: ["/sons/porco.mp3"],
     corDestaque: "#f48fb1",
   },
-  {
-    id: "cavalo",
-    nome: "Cavalo",
-    palavra: "CAVALO",
-    silabas: ["CA", "VA", "LO"],
-    disponivel: false,
-    figura: "/bichos/cavalo.png",
-    sprites: null,
-    tamanhoSprite: 384,
-    groundPadPx: 13,
-    jumpLiftPx: 47,
-    cocoItemTamanho: 128,
-    cocoItemPadPx: 13,
-    cocoItemEscala: 0.7,
-    audioNome: ["/sounds/corrida/nome-cavalo.mp3"],
-    audioSom: ["/sons/cavalo.mp3"],
-    corDestaque: "#8d6e63",
-  },
 ];
 
 /** Todas as imagens de um bicho (para carregar antes de jogar, com a barrinha na tela de escolha). */
@@ -126,6 +166,7 @@ export function imagensDoAnimal(animal) {
   if (!s) return [];
   return [
     ...s.walk,
+    ...(s.galope || []),
     s.idle,
     s.jump,
     s.tropeco,
@@ -134,5 +175,7 @@ export function imagensDoAnimal(animal) {
     ...(s.pasta || []),
     ...(s.coco || []),
     ...(s.cocoItem ? [s.cocoItem] : []),
+    ...(s.coice || []),
+    ...(s.empinar || []),
   ];
 }

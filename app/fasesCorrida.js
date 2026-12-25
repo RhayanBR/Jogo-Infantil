@@ -39,6 +39,8 @@ export const NIVEIS_CORRIDA = [
  * @property {[number, number][]} [degraus]  [x, altura] dos paredões para escalar (a bandeira fica lá em cima)
  * @property {number[]} pulapulas      x das flores pula-pula
  * @property {[number, number][]} letras      [x, y] de cada letra da palavra, em ordem
+ * @property {[number, number][]} [maisLetras]  lugares a mais, para quando a palavra é a do bicho e tem mais
+ *                                     letras que VACA (PORCO usa o primeiro; CAVALO, os dois)
  * @property {number} bandeira         x do mastro
  */
 
@@ -80,18 +82,21 @@ export const FASES_CORRIDA = [
         obstaculos: [["fardo", 1170], ["poca", 2050], ["cerca", 2930], ["fardo", 3810], ["fardo", 4470]],
         pulapulas: [],
         letras: [[750, 85], [2050, 230], [2510, 85], [3810, 230]],
+        maisLetras: [[3370, 85], [1610, 85]],
         bandeira: 4970,
       },
       {
         obstaculos: [["pedra", 1250], ["balde", 1950], ["carrinho", 2700], ["poca", 3450], ["fardo", 4200], ["cerca", 4950], ["balde", 5650]],
         pulapulas: [],
         letras: [[760, 85], [1950, 230], [3080, 85], [4200, 230]],
+        maisLetras: [[5300, 85], [2325, 85]],
         bandeira: 6250,
       },
       {
         obstaculos: [["pilha", 1300], ["carrinho", 2150], ["poca", 2950], ["balde", 3750], ["cerca", 4650], ["pedra", 5450], ["pilha", 6250], ["fardo", 7100]],
         pulapulas: [],
         letras: [[780, 85], [2150, 230], [4200, 85], [6250, 230]],
+        maisLetras: [[5050, 85], [3350, 85]],
         bandeira: 7750,
       },
     ],

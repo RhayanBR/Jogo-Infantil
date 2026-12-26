@@ -2,7 +2,7 @@
 // fazendinha num "xilofone", com baixo de marimba. O andamento acompanha a vaca: parada ou
 // pastando fica calminha (~82 BPM) e, quanto mais ela corre, mais rápida fica (até ~192 BPM).
 // Daqui também saem os passinhos (poc-poc) e os efeitos do jogo (pulo, mola, letra, batida,
-// mastigada, pum, plop, coice e a fanfarra da festa), no mesmo tom da música.
+// mastigada, pum, plop, coice, fuçada e a fanfarra da festa), no mesmo tom da música.
 //
 // O navegador só deixa tocar som depois de um toque: o jogo chama `destravar()` no primeiro toque
 // ou tecla. A música não tem relógio próprio: o jogo chama `atualizar()` a cada quadro e ela agenda
@@ -11,7 +11,7 @@
 const VOL_MUSICA = 0.32;
 const VOL_ABAIXADA = 0.08; // enquanto a voz fala, a música quase some
 const VOL_EFEITOS = 0.75;
-const VOL_GRAVACAO = 0.8; // o "muuu" e o relincho
+const VOL_GRAVACAO = 0.8; // o "muuu", o relincho e o ronco do porco
 const ADIANTE = 0.14; // quanto tempo à frente as notas são agendadas (s)
 const BPM_CALMO = 82;
 const BPM_MAXIMO = 192;
@@ -293,6 +293,13 @@ export function criarMusica() {
       ruido(t, { vol: 0.3, dur: 0.2, corte: 900, q: 0.7 });
       ruido(t + 0.07, { vol: 0.22, dur: 0.18, corte: 2300, q: 0.8 });
     },
+    // Fuçando: o focinho raspando a terra, "rasp-rasp"
+    fucar(t) {
+      [0, 0.15].forEach((d, k) => {
+        ruido(t + d, { vol: 0.26, dur: 0.11, corte: 850 + k * 300, q: 0.9 });
+        ruido(t + d + 0.03, { vol: 0.12, dur: 0.07, corte: 2100, q: 0.8 });
+      });
+    },
     // Fanfarra curtinha da festa
     fanfarra(t) {
       [72, 76, 79].forEach((m, k) => xilofone(t + k * 0.11, m, 0.24));
@@ -309,7 +316,7 @@ export function criarMusica() {
     EFEITOS[nome](ac.currentTime + 0.01, quanto);
   }
 
-  // ---------- Gravações (o "muuu", o relincho) ----------
+  // ---------- Gravações (o "muuu", o relincho, o ronco do porco) ----------
   // O som do bicho sai sozinho, sem ela tocar em nada, e no iPhone um `new Audio()` só toca dentro de um
   // toque. Por aqui ele usa o mesmo som que a música já destravou.
   const gravacoes = new Map(); // arquivo -> promessa do som pronto para tocar

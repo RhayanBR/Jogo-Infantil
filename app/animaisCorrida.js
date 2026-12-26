@@ -22,6 +22,9 @@
  * @property {string} [cocoItem] o montinho que fica no chão (PNG pequeno, mesma escala do bicho)
  * @property {string[]} [coice] dando coice, se tiver: prepara, impulso, pernas lá atrás, pousa
  * @property {string[]} [empinar] empinando, se tiver: agacha, sobe, em pé relinchando, desce
+ * @property {string[]} [focinhar] fuçando o chão, se tiver: abaixa, fuça, empurra com o focinho, levanta
+ * @property {string[]} [lama]  rolando na lama, se tiver: abaixa, deita, de costas com as patinhas para o ar, levanta
+ * @property {string} [lamaItem] a poça de lama que aparece embaixo dele (PNG pequeno, mesma escala do bicho)
  */
 
 /**
@@ -42,6 +45,8 @@
  * @property {number} [cocoItemTamanho]    lado do PNG do montinho, em px (mesma escala px/m dos sprites)
  * @property {number} [cocoItemPadPx]      px entre a borda de baixo do montinho e o chão
  * @property {number} [cocoItemEscala]     1 = do tamanho de verdade ao lado do bicho; menor = montinho menor
+ * @property {number} [lamaItemMeioPx]     px entre a borda de baixo do PNG da poça e o meio dela (é ali que ele pisa)
+ * @property {number} [lamaItemEscala]     1 = do tamanho em que saiu do Blender; maior = poça maior
  * @property {string[]} audioNome        gravações do nome, na ordem de preferência (se nenhuma existir, a voz fala `nome`)
  * @property {string[]} audioSom         gravações do som do bicho, na ordem de preferência (sem gravação, fica em silêncio)
  * @property {string} corDestaque        cor da bandeira, do cartão e da festa
@@ -49,6 +54,7 @@
 
 const vaca = "/bichos/vaca";
 const cavalo = "/bichos/cavalo";
+const porco = "/bichos/porco";
 
 /** @type {AnimalCorrida[]} */
 export const ANIMAIS_CORRIDA = [
@@ -137,23 +143,41 @@ export const ANIMAIS_CORRIDA = [
     audioSom: ["/sons/cavalo.mp3"],
     corDestaque: "#8d6e63",
   },
-  // O próximo: aparece apagadinho, com cadeado, até ganhar sprites.
   {
     id: "porco",
     nome: "Porco",
     palavra: "PORCO",
     silabas: ["POR", "CO"],
-    disponivel: false,
-    figura: "/bichos/porco.png",
-    sprites: null,
-    escala: 1,
-    gracinhas: ["coco", "pum"],
+    disponivel: true,
+    figura: `${porco}/feliz.png`,
+    sprites: {
+      walk: [
+        `${porco}/walk_00.png`,
+        `${porco}/walk_01.png`,
+        `${porco}/walk_02.png`,
+        `${porco}/walk_03.png`,
+        `${porco}/walk_04.png`,
+        `${porco}/walk_05.png`,
+        `${porco}/walk_06.png`,
+        `${porco}/walk_07.png`,
+      ],
+      idle: `${porco}/idle.png`,
+      jump: `${porco}/jump.png`,
+      tropeco: `${porco}/tropeco.png`,
+      feliz: `${porco}/feliz.png`,
+      bateu: [`${porco}/bateu_00.png`, `${porco}/bateu_01.png`, `${porco}/bateu_02.png`, `${porco}/bateu_03.png`],
+      focinhar: [`${porco}/focinhar_00.png`, `${porco}/focinhar_01.png`, `${porco}/focinhar_02.png`, `${porco}/focinhar_03.png`],
+      lama: [`${porco}/lama_00.png`, `${porco}/lama_01.png`, `${porco}/lama_02.png`, `${porco}/lama_03.png`],
+      lamaItem: `${porco}/lama_item.png`,
+    },
+    // Ele é menor que a vaca de verdade: a câmera chegou mais perto, então aqui ele encolhe de volta
+    escala: 3.6 / 4.4,
+    gracinhas: ["focinhar", "lama"],
     tamanhoSprite: 384,
-    groundPadPx: 13,
-    jumpLiftPx: 47,
-    cocoItemTamanho: 128,
-    cocoItemPadPx: 13,
-    cocoItemEscala: 0.7,
+    groundPadPx: 12,
+    jumpLiftPx: 44,
+    lamaItemMeioPx: 44,
+    lamaItemEscala: 1.6, // sobra um pouquinho de lama dos dois lados quando ele deita
     audioNome: ["/sounds/corrida/nome-porco.mp3"],
     audioSom: ["/sons/porco.mp3"],
     corDestaque: "#f48fb1",
@@ -177,5 +201,8 @@ export function imagensDoAnimal(animal) {
     ...(s.cocoItem ? [s.cocoItem] : []),
     ...(s.coice || []),
     ...(s.empinar || []),
+    ...(s.focinhar || []),
+    ...(s.lama || []),
+    ...(s.lamaItem ? [s.lamaItem] : []),
   ];
 }
